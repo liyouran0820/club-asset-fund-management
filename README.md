@@ -1,6 +1,8 @@
 # BNBU_COMP3013_2026_Fall_ManagementSystem_Project
 
-BNBU COMP3013 Fall 2026 group project for designing a relational database and building a dynamic web application.
+**简体中文** · [English](README.en.md)
+
+BNBU COMP3013 2026 年秋季学期小组项目，内容包括关系数据库设计和动态 Web 应用开发。
 
 ## 小组协作
 
