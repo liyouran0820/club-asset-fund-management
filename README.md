@@ -1,4 +1,4 @@
-# BNBU_COMP3013_2026_Fall_ManagementSystem_Project
+# BNBU_COMP3013_2026_Fall_DatabaseManagementSystem_Project
 
 **简体中文** · [English](README.en.md)
 
