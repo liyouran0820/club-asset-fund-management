@@ -2,8 +2,6 @@
 
 [简体中文](README.md) · **English**
 
-BNBU COMP3013 Fall 2026 group project for designing a relational database and building a dynamic web application.
-
 ## Team Collaboration
 
 We use **GitHub** to manage the source code, database scripts, and project documentation. Team members work on separate branches and merge changes into `main` through **pull requests**.
