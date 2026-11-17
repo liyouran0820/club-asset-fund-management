@@ -1,4 +1,4 @@
-# BNBU_COMP3013_2026_Fall_ManagementSystem_Project
+# Club Asset and Fund Management System
 
 [简体中文](README.md) · **English**
 
