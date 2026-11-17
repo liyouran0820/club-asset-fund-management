@@ -1,10 +1,18 @@
-# BNBU_COMP3013_2026_Fall_DatabaseManagementSystem_Project
+# 社团资产与经费管理系统
 
 **简体中文** · [English](README.en.md)
 
+## 网页前端设计
+
+本项目采用基于 Bootstrap 5 的开源后台模板 Tabler 搭建网页前端。Tabler 采用 MIT 许可证。
+
+[Tabler 源码](https://github.com/tabler/tabler) · [MIT 许可证](https://github.com/tabler/tabler/blob/dev/LICENSE)
+
 ## ER图绘制
 
-本项目根据 SQL 表结构绘制 ER 图，使用的开源工具为 [SQL-to-ER](https://ystemsrx.github.io/sql-to-ER/sql2er.html)。
+本项目使用开源工具 SQL-to-ER，根据 SQL 表结构生成实体关系图（ER 图）。
+
+[SQL-to-ER 在线工具](https://ystemsrx.github.io/sql-to-ER/sql2er.html)
 
 ## 小组协作
 
