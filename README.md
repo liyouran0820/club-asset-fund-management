@@ -10,9 +10,8 @@
 
 ### 运行网页前端
 
-可运行的网站位于 [`club-management-static/`](club-management-static/README.md)。使用 XAMPP 启动 MySQL，按该目录 README 初始化本地测试账号，再双击 `start-website.bat`，访问 `http://127.0.0.1:8765/login.html`。PHP 服务的网站根目录必须是 `club-management-static`。
-
-当前版本的登录、注册和成员身份使用本地 MySQL；业务单据和消息仍使用浏览器 localStorage。目录内的账号初始化脚本仅用于独立的本地演示数据库，尚未对接 `database/schema.sql` 中的完整业务表，不要对云端联调数据库执行该脚本。本次上传不改变现有数据库脚本和 ER 图。
+- **在线访问**：打开 [社团资产与经费管理系统](https://www.ustitest.com/clubasset)，使用网站账号登录。
+- **本地测试**：参照 [前端 README](club-management-static/README.md) 设置和检查本地数据库连接，启动后打开 [本地登录页](http://127.0.0.1:8765/login.html)。
 
 ## ER图绘制
 
