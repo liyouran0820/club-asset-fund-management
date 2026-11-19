@@ -1,58 +1,54 @@
-# Club Assets and Funds
+# 社团资产与经费管理系统
 
-A club asset and fund management website using the original Tabler CSS, HTML, JavaScript, PHP 8.2, and MySQL/MariaDB.
+**简体中文** · [English](README.en.md)
 
-## Run locally
+本网站使用 Tabler、PHP 和 MySQL/MariaDB。
 
-1. Install XAMPP and start MySQL.
-2. Open PowerShell in the `club-management-static` directory of this repository.
-3. Choose a password for the sample accounts and initialize the database:
+## 访问网页
 
-```powershell
-$env:CLUB_SEED_PASSWORD = "REPLACE_WITH_YOUR_TEST_PASSWORD"
-& "C:/xampp/php/php.exe" "tools/setup-database.php"
-Remove-Item Env:CLUB_SEED_PASSWORD
-```
+- **在线访问**：打开 [社团资产与经费管理系统](https://www.ustitest.com/clubasset)，使用网站账号登录。
+- **本地测试**：按下文配置并启动网站，再打开 [本地登录页](http://127.0.0.1:8765/login.html)。
 
-The setup script creates `club_management` and adds five sample accounts and their club memberships. Passwords are hashed. When creating a new database, the five sample accounts use the password supplied through the environment variable. Existing accounts are not reset by re-running setup.
+## 连接数据库
 
-Use a separate local MySQL instance for this demonstration. These three authentication tables are not yet integrated with the full project schema in `../database/schema.sql`. Do not run this initializer against the shared cloud database or an existing full project database.
+打开 [`club-management-static/test-db.php`](test-db.php)，将文件顶部的 `$database`、`$username` 和 `$password` 替换为你的本地数据库名、用户名和密码。如果数据库账号没有设置密码，保留 `$password = '';`。Windows 和 macOS 都可以在 `club-management-static` 目录运行 `php test-db.php` 检查连接。
 
-| Account | Email |
+如果数据库还没有创建，先将 `CLUB_SEED_PASSWORD` 设为至少 8 个字符的网站测试密码，再在同一目录运行 `php tools/setup-database.php`。脚本会创建指定数据库，执行 [`tools/local-schema.sql`](tools/local-schema.sql) 建表，并添加测试账号。请为演示使用独立数据库。重复执行会保留已有账号的密码。
+
+在 `club-management-static` 目录运行 `php -S 127.0.0.1:8765 -t . router.php` 启动本地网站。用下表任一邮箱和网站测试密码登录。
+
+| 账号 | 邮箱 |
 | --- | --- |
-| Fang Qing | fang.qing@example.test |
-| Lin Yue | lin.yue@example.test |
-| Chen An | chen.an@example.test |
-| Zhou Ning | zhou.ning@example.test |
-| Xu Hang | xu.hang@example.test |
+| 方晴 | `fang.qing@example.test` |
+| 林悦 | `lin.yue@example.test` |
+| 陈安 | `chen.an@example.test` |
+| 周宁 | `zhou.ning@example.test` |
+| 许航 | `xu.hang@example.test` |
 
-4. Run `start-website.bat` and keep its window open.
-5. Open http://127.0.0.1:8765/login.html.
+## 数据存储
 
-The default XAMPP database connection uses local user `root` and an empty password. If your local configuration differs, provide `CLUB_DB_USER` and `CLUB_DB_PASSWORD` in the environment of the PHP process.
+- 登录、注册、社团和成员身份存储在 MySQL 中。
+- 借用、采购、报销、报损、维修、出售、经费流水和通知存储在同一站点的浏览器 localStorage 中。
+- Git 提交不包含本地数据库、浏览器业务记录或登录会话。
+- 新注册的用户可以登录，加入社团后才会看到社团工作台。当前版本没有成员分配界面。
 
-## Current data storage
+## 主要文件
 
-- Login, registration, clubs, and club memberships are stored in MySQL.
-- Borrowing, purchasing, reimbursement, damage, repairs, sales, fund transactions, and notifications currently use browser localStorage on the same origin.
-- Git commits do not include the local database, browser business records, or login sessions.
-- New registered users can sign in but have no club memberships until a membership is assigned. A membership-management screen is not currently included.
+- `test-db.php`：本地数据库配置和终端连接测试。
+- `tools/local-schema.sql`：本地演示的建表语句。
+- `tools/setup-database.php`：建库并初始化测试账号。
+- `assets/club-forms.js`：业务表单、单据显示、权限、工作台和通知。
+- `assets/project-ui.js`：导航菜单、语言、主题和共享界面。
+- `assets/club-i18n.js`：界面翻译。
+- `assets/club-docx.js`：Word 单据下载。
+- `assets/club-auth.js`：账号表单和社团卡片。
+- `api/auth.php`：登录、注册、当前用户和退出接口。
+- `api/bootstrap.php`：数据库连接、会话与成员查询。
+- `router.php`：PHP 开发服务器路由与页面访问检查。
+- `demo/`：测试账号的社团页面，按数据库中的成员身份检查访问权限。
 
-## Main files
+当前版本未包含尚未完成的库存预留功能。
 
-- `assets/club-forms.js`: business forms, document display, permissions, dashboard, and notifications.
-- `assets/project-ui.js`: navigation dropdowns, language/theme controls, and shared UI.
-- `assets/club-i18n.js`: interface translation.
-- `assets/club-docx.js`: Word document downloads.
-- `assets/club-auth.js`: authentication forms and membership cards.
-- `api/auth.php`: login, registration, current user, and logout API.
-- `api/bootstrap.php`: database connection, session, and membership helpers.
-- `router.php`: PHP development router and page access checks.
-- `demo/`: club pages for the sample accounts. Access is checked against database memberships.
-- `tools/setup-database.php`: database and sample-account initialization without a fixed password.
+## 致谢
 
-The unfinished stock-reservation change is not included in this running version.
-
-## Credits
-
-UI components are adapted from Tabler. Its runtime assets and original license remain in `assets/Tabler-LICENSE.txt`. The full upstream development checkout is not required to run this application.
+网页组件改编自 Tabler，原始许可证见 [`assets/Tabler-LICENSE.txt`](assets/Tabler-LICENSE.txt)。
