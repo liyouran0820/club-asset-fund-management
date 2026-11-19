@@ -78,8 +78,6 @@
     const currentUrl=new URL(location.href);currentUrl.searchParams.set('lang',lang);
     history.replaceState(null,'',currentUrl);
     document.querySelectorAll('[data-language-label]').forEach(el => { el.textContent = lang === 'en' ? 'EN' : '中文'; });
-    const logo = document.querySelector('[data-brand]');
-    if (logo) logo.src = dark ? 'assets/logo-white.svg' : 'assets/logo.svg';
     for (const a of document.querySelectorAll('a[href]')) a.setAttribute('href', withPrefs(a.getAttribute('href')));
   }
   function toggleMenu(button, open) {
