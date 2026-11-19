@@ -8,6 +8,12 @@ The project's web interface uses Tabler, an open-source admin dashboard template
 
 [Tabler source code](https://github.com/tabler/tabler) · [MIT License](https://github.com/tabler/tabler/blob/dev/LICENSE)
 
+### Run the frontend
+
+The runnable website is in [`club-management-static/`](club-management-static/README.md). Start MySQL in XAMPP, initialize local test accounts using that directory's README, then run `start-website.bat` and open `http://127.0.0.1:8765/login.html`. Set the PHP document root to `club-management-static`.
+
+Login, registration and memberships use local MySQL. Business documents and notifications currently use browser localStorage. The account initializer is for a separate local demonstration database and is not integrated with the full business schema in `database/schema.sql`. Do not run it against the shared cloud database. Existing SQL and ER diagrams are unchanged.
+
 ## ER Diagram Creation
 
 The project's entity–relationship diagrams (ER diagrams) are generated from the SQL schema using the open-source tool SQL-to-ER.

@@ -8,6 +8,12 @@
 
 [Tabler 源码](https://github.com/tabler/tabler) · [MIT 许可证](https://github.com/tabler/tabler/blob/dev/LICENSE)
 
+### 运行网页前端
+
+可运行的网站位于 [`club-management-static/`](club-management-static/README.md)。使用 XAMPP 启动 MySQL，按该目录 README 初始化本地测试账号，再双击 `start-website.bat`，访问 `http://127.0.0.1:8765/login.html`。PHP 服务的网站根目录必须是 `club-management-static`。
+
+当前版本的登录、注册和成员身份使用本地 MySQL；业务单据和消息仍使用浏览器 localStorage。目录内的账号初始化脚本仅用于独立的本地演示数据库，尚未对接 `database/schema.sql` 中的完整业务表，不要对云端联调数据库执行该脚本。本次上传不改变现有数据库脚本和 ER 图。
+
 ## ER图绘制
 
 本项目使用开源工具 SQL-to-ER，根据 SQL 表结构生成实体关系图（ER 图）。
