@@ -1,0 +1,51 @@
+(() => {
+  const endpoint='/api/auth.php';let session;
+  const message=(node,text)=>{node.textContent=text;node.hidden=!text;};
+  async function load(){const response=await fetch(endpoint+'?action=me',{cache:'no-store'});const data=await response.json();if(!response.ok)throw Error(data.error || 'The account service is unavailable.');return session=data;}
+  async function post(action,data){
+    if(!session)await load();
+    const response=await fetch(endpoint+'?action='+action,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':session.csrf},body:JSON.stringify(data)});
+    const result=await response.json();if(!response.ok)throw Error(result.error || 'The request failed.');return result;
+  }
+  const login=document.querySelector('#account-login');
+  const register=document.querySelector('#account-register');
+  if(login || register) {
+    const form=login || register;const status=form.querySelector('[data-auth-error]');
+    load().catch(error=>message(status,error.message));
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();if(!form.reportValidity())return;
+      const button=form.querySelector('[type="submit"]');button.disabled=true;message(status,'');
+      try {
+        const data=Object.fromEntries(new FormData(form));data.remember=Boolean(form.querySelector('[name="remember"]:checked'));
+        if(register) {
+          if(data.password!==data.confirm)throw Error('The passwords do not match.');
+          await post('register',data);location.href='/login.html?registered=1';
+        }else{const result=await post('login',data);location.href=result.redirect;}
+      } catch(error){message(status,error.message);button.disabled=false;}
+    });
+    if(login && new URLSearchParams(location.search).has('registered'))document.querySelector('[data-registration-success]').hidden=false;
+    return;
+  }
+  document.addEventListener('click',async event=>{
+    const link=event.target.closest('[data-logout]');if(!link)return;
+    event.preventDefault();link.setAttribute('aria-disabled','true');
+    try{await post('logout',{});location.replace('/login.html');}
+    catch(error){link.removeAttribute('aria-disabled');window.alert(error.message);}
+  });
+  load().then(data=>{
+    if(!data.user){location.replace('/login.html');return;}
+    const heading=document.querySelector('[data-account-name]');if(heading)heading.textContent=data.user.full_name;
+    const grid=document.querySelector('[data-membership-grid]');if(!grid)return;
+    grid.replaceChildren();
+    if(!data.memberships.length){
+      const box=document.createElement('div');box.className='col-12';box.innerHTML='<div class="empty card"><div class="empty-icon"><svg xmlns="http://www.w3.org/2000/svg" class="icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M9 8h1m4 0h1M9 12h1m4 0h1"/></svg></div><p class="empty-title">No club memberships yet</p><p class="empty-subtitle text-secondary">Your account is ready. A club membership must be assigned before you can access club services.</p></div>';grid.append(box);return;
+    }
+    const roles={member:'普通成员',leader:'社长',inventory:'物资负责人',finance:'财务负责人'};
+    for(const membership of data.memberships){
+      const col=document.createElement('div');col.className='col-md-6 col-xl-4';const card=document.createElement('div');card.className='card card-link card-link-pop h-100';
+      const body=document.createElement('div');body.className='card-body';const title=document.createElement('h2');title.className='card-title';title.textContent=membership.club_name;
+      const badge=document.createElement('span');badge.className='badge bg-blue-lt mb-4';badge.textContent=roles[membership.role];const link=document.createElement('a');link.className='btn btn-primary w-100';link.textContent='进入工作台';link.href=membership.url;
+      body.append(title,badge,link);card.append(body);col.append(card);grid.append(col);
+    }
+  }).catch(error=>{const grid=document.querySelector('[data-membership-grid]');if(grid){const box=document.createElement('div');box.className='alert alert-danger';box.textContent=error.message;grid.replaceChildren(box);}});
+})();

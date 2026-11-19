@@ -1,0 +1,43 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/bootstrap.php';
+start_session();header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store');
+function reply(array $data,int $status=200): never {http_response_code($status);echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;}
+try {
+    $action=$_GET['action'] ?? 'me';
+    if($_SERVER['REQUEST_METHOD']==='GET' && $action==='me') {
+        $user=current_user();$list=$user?memberships((int)$user['user_id']):[];
+        foreach($list as &$membership)$membership['url']=membership_path($user,$membership).'dashboard.html';unset($membership);
+        reply(['user'=>$user,'memberships'=>$list,'csrf'=>$_SESSION['csrf']]);
+    }
+    if($_SERVER['REQUEST_METHOD']!=='POST')reply(['error'=>'Method not allowed.'],405);
+    if(!str_starts_with($_SERVER['CONTENT_TYPE'] ?? '','application/json'))reply(['error'=>'JSON request required.'],415);
+    if(!hash_equals($_SESSION['csrf'],$_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))reply(['error'=>'Your session expired. Refresh the page and try again.'],403);
+    $input=json_decode(file_get_contents('php://input'),true,512,JSON_THROW_ON_ERROR);
+    if($action==='logout') {
+        $_SESSION=[];session_destroy();setcookie(session_name(),'', ['expires'=>time()-3600,'path'=>'/','httponly'=>true,'samesite'=>'Lax']);reply(['ok'=>true]);
+    }
+    if($action==='register') {
+        $name=trim((string)($input['name'] ?? ''));$email=strtolower(trim((string)($input['email'] ?? '')));$password=(string)($input['password'] ?? '');
+        if($name==='' || strlen($name)>240)reply(['error'=>'Enter a name of up to 80 characters.'],422);
+        if(!filter_var($email,FILTER_VALIDATE_EMAIL) || strlen($email)>190)reply(['error'=>'Enter a valid email address.'],422);
+        if(strlen($password)<8 || strlen($password)>72)reply(['error'=>'Use a password between 8 and 72 characters.'],422);
+        if($password!==($input['confirm'] ?? ''))reply(['error'=>'The passwords do not match.'],422);
+        $q=db()->prepare('INSERT INTO student_user_accounts(full_name,email,password_hash,app_slug) VALUES(?,?,?,?)');
+        try {$q->execute([$name,$email,password_hash($password,PASSWORD_DEFAULT),'user-'.bin2hex(random_bytes(12))]);}
+        catch(PDOException $e){if($e->getCode()==='23000')reply(['error'=>'This email address is already registered.'],409);throw $e;}
+        reply(['ok'=>true],201);
+    }
+    if($action==='login') {
+        if(($_SESSION['attempts'] ?? 0)>=10 && time()-($_SESSION['attempt_time'] ?? 0)<60)reply(['error'=>'Too many attempts. Try again in one minute.'],429);
+        if(time()-($_SESSION['attempt_time'] ?? 0)>=60)$_SESSION['attempts']=0;
+        $email=strtolower(trim((string)($input['email'] ?? '')));$password=(string)($input['password'] ?? '');
+        $q=db()->prepare('SELECT user_id,password_hash FROM student_user_accounts WHERE email=?');$q->execute([$email]);$user=$q->fetch();
+        if(!$user || !password_verify($password,$user['password_hash'])){$_SESSION['attempts']=($_SESSION['attempts'] ?? 0)+1;$_SESSION['attempt_time']=time();reply(['error'=>'Incorrect email address or password.'],401);}
+        session_regenerate_id(true);$_SESSION['user_id']=(int)$user['user_id'];$_SESSION['attempts']=0;$_SESSION['csrf']=bin2hex(random_bytes(32));
+        if(!empty($input['remember']))setcookie(session_name(),session_id(),['expires'=>time()+604800,'path'=>'/','httponly'=>true,'samesite'=>'Lax']);
+        reply(['ok'=>true,'redirect'=>'/my-clubs.html']);
+    }
+    reply(['error'=>'Unknown action.'],404);
+} catch(JsonException $e){reply(['error'=>'Invalid request.'],400);}
+catch(Throwable $e){error_log('Club auth: '.$e->getMessage());reply(['error'=>'The account service is unavailable. Please try again later.'],503);}
