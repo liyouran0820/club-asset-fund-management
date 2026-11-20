@@ -31,6 +31,7 @@ if(!$public) {
         $allowed=false;
         foreach(memberships((int)$user['user_id']) as $membership) {
             $base=membership_path($user,$membership);
+            if($base===null)continue;
             if(str_starts_with($path,$base) && in_array(substr($path,strlen($base)),['dashboard.html','assets.html','asset-detail.html','requests.html','asset-request.html','purchase.html','reimbursement.html','asset-service.html','funds.html'],true)) {
                 if(str_ends_with($path,'/funds.html') && !in_array($membership['role'],['leader','finance'],true))continue;
                 $allowed=true;break;

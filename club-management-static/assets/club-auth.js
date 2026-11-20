@@ -2,6 +2,7 @@
   const appRoot=new URL('../',document.currentScript.src);
   const endpoint=new URL('api/auth.php',appRoot).href;
   const entry=new URL('index.html',appRoot);
+  window.clubI18n?.register({'此社团暂无可用工作台':'No dashboard is available for this club yet.'});
   let session;
   const message=(node,text)=>{node.textContent=text;node.hidden=!text;};
   async function load(){const response=await fetch(endpoint+'?action=me',{cache:'no-store'});const data=await response.json();if(!response.ok)throw Error(data.error || 'The account service is unavailable.');return session=data;}
@@ -48,8 +49,16 @@
     for(const membership of data.memberships){
       const col=document.createElement('div');col.className='col-md-6 col-xl-4';const card=document.createElement('div');card.className='card card-link card-link-pop h-100';
       const body=document.createElement('div');body.className='card-body';const title=document.createElement('h2');title.className='card-title';title.textContent=membership.club_name;
-      const badge=document.createElement('span');badge.className='badge bg-blue-lt mb-4';badge.textContent=roles[membership.role];const link=document.createElement('a');link.className='btn btn-primary w-100';link.textContent='进入工作台';link.href=membership.url;
-      body.append(title,badge,link);card.append(body);col.append(card);grid.append(col);
+      const badge=document.createElement('span');badge.className='badge bg-blue-lt mb-4';badge.textContent=roles[membership.role];
+      body.append(title,badge);
+      if (membership.url) {
+        const link=document.createElement('a');link.className='btn btn-primary w-100';link.textContent='进入工作台';link.href=membership.url;
+        body.append(link);
+      } else {
+        const unavailable=document.createElement('p');unavailable.className='text-secondary mb-0';
+        unavailable.textContent='此社团暂无可用工作台';body.append(unavailable);
+      }
+      card.append(body);col.append(card);grid.append(col);
     }
   }).catch(error=>{const grid=document.querySelector('[data-membership-grid]');if(grid){const box=document.createElement('div');box.className='alert alert-danger';box.textContent=error.message;grid.replaceChildren(box);}});
 })();
