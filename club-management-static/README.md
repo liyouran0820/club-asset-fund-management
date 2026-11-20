@@ -13,6 +13,16 @@
 
 将部署包解压到站点现有 `/clubasset/` 对应的目录，确认 `index.html`、`router.php` 和 `.htaccess` 位于同一级。Apache 使用 `.htaccess` 将页面请求交给 PHP 路由，需要启用 `mod_rewrite` 和该目录的 `AllowOverride FileInfo`。其他服务器需保留现有的 PHP 路由配置。上传时保留服务器现有的数据库配置。
 
+## 系统管理员与社团成员
+
+1. 新库导入 [`database/schema.sql`](../database/schema.sql)。现有项目数据库只需导入 [`20261120_add_system_administrators.sql`](../database/migrations/20261120_add_system_administrators.sql)。两份 SQL 都会创建登录名为 `admin`、邮箱为 `admin@email.com` 的系统管理员。
+2. 保存首次成功创建时最后一条查询返回的 `password`。重复导入不会改动已有账号或密码。请使用能显示查询结果的导入方式，例如在 phpMyAdmin 的「SQL」页执行迁移，或用 MySQL 客户端导入。
+3. 使用 `admin` 和生成的密码登录。系统管理员可以创建社团并指定社长。社长在本社团工作台按注册邮箱添加新人。新人刷新「我的社团」即可进入工作台。
+
+SQL 随机密码功能适用于 MySQL 5.7+ 和 MariaDB 10.10+。旧版数据库或本地演示库可以在完成建表后从 `club-management-static` 运行 `php tools/create-system-admin.php`，首次创建时会生成并显示随机密码。
+
+系统管理员可以查看全部账号、社团、成员和已入库的业务记录，也可以调整成员角色。已关联历史业务的成员记录保留。社长只能给本社团添加普通成员。
+
 ## 连接数据库
 
 打开 [`club-management-static/test-db.php`](test-db.php)，将文件顶部的 `$database`、`$username` 和 `$password` 替换为你的本地数据库名、用户名和密码。如果数据库账号没有设置密码，保留 `$password = '';`。Windows 和 macOS 都可以在 `club-management-static` 目录运行 `php test-db.php` 检查连接。
@@ -31,10 +41,9 @@
 
 ## 数据存储
 
-- 登录、注册、社团和成员身份存储在 MySQL 中。
-- 借用、采购、报销、报损、维修、出售、经费流水和通知存储在同一站点的浏览器 localStorage 中。
+- 登录、注册、社团和成员身份存储在 MySQL 中。社团工作台读取共享数据库，并将新的采购、借用和领用申请写入对应业务表。
+- 「演示工作台」仍使用浏览器本地记录。旧的演示单据不会自动迁移到共享数据库，也不会出现在系统管理的业务记录中。
 - Git 提交不包含本地数据库、浏览器业务记录或登录会话。
-- 新注册的用户可以登录，加入社团后才会看到社团工作台。当前版本没有成员分配界面。
 
 ## 主要文件
 
