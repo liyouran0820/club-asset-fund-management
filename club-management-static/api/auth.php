@@ -7,7 +7,7 @@ try {
     $action=$_GET['action'] ?? 'me';
     if($_SERVER['REQUEST_METHOD']==='GET' && $action==='me') {
         $user=current_user();$list=$user?memberships((int)$user['user_id']):[];
-        foreach($list as &$membership)$membership['url']=membership_path($user,$membership).'dashboard.html';unset($membership);
+        foreach($list as &$membership)$membership['url']=app_url(membership_path($user,$membership).'dashboard.html');unset($membership);
         reply(['user'=>$user,'memberships'=>$list,'csrf'=>$_SESSION['csrf']]);
     }
     if($_SERVER['REQUEST_METHOD']!=='POST')reply(['error'=>'Method not allowed.'],405);
@@ -36,7 +36,7 @@ try {
         if(!$user || !password_verify($password,$user['password_hash'])){$_SESSION['attempts']=($_SESSION['attempts'] ?? 0)+1;$_SESSION['attempt_time']=time();reply(['error'=>'Incorrect email address or password.'],401);}
         session_regenerate_id(true);$_SESSION['user_id']=(int)$user['user_id'];$_SESSION['attempts']=0;$_SESSION['csrf']=bin2hex(random_bytes(32));
         if(!empty($input['remember']))setcookie(session_name(),session_id(),['expires'=>time()+604800,'path'=>'/','httponly'=>true,'samesite'=>'Lax']);
-        reply(['ok'=>true,'redirect'=>'/my-clubs.html']);
+        reply(['ok'=>true,'redirect'=>app_url('/my-clubs.html')]);
     }
     reply(['error'=>'Unknown action.'],404);
 } catch(JsonException $e){reply(['error'=>'Invalid request.'],400);}

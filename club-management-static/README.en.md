@@ -7,7 +7,11 @@ A club asset and fund management website built with Tabler, PHP, and MySQL/Maria
 ## Website Access
 
 - **Online**: Sign in to the [Club Asset and Fund Management System](https://www.ustitest.com/clubasset) with your website account.
-- **Local**: Follow the steps below, then open the [local sign-in page](http://127.0.0.1:8765/login.html).
+- **Local**: Follow the steps below, then open the [local sign-in page](http://127.0.0.1:8765/).
+
+## Deploy to the Server
+
+Extract the deployment archive into the directory that serves `/clubasset/`. Check that `index.html`, `router.php`, and `.htaccess` are in that directory. On Apache, `.htaccess` requires `mod_rewrite` and `AllowOverride FileInfo` to route pages through PHP. Keep the existing PHP routing on other servers and preserve the server's database settings when uploading.
 
 ## Connect to the Database
 
