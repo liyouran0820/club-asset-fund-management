@@ -1,9 +1,11 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__.'/bootstrap.php';
-start_session();header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store');
-function reply(array $data,int $status=200): never {http_response_code($status);echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;}
+require_once __DIR__.'/http.php';
+begin_api_response();
+function reply(array $data,int $status=200): never {send_api_json($data,$status);}
 try {
+    require_once __DIR__.'/bootstrap.php';
+    start_session();
     $action=$_GET['action'] ?? 'me';
     if($_SERVER['REQUEST_METHOD']==='GET' && $action==='me') {
         $user=current_user();$list=$user?memberships((int)$user['user_id']):[];
@@ -53,4 +55,5 @@ try {
     }
     reply(['error'=>'Unknown action.'],404);
 } catch(JsonException $e){reply(['error'=>'Invalid request.'],400);}
+catch(DatabaseConfigurationException $e){error_log('Club auth: '.$e->getMessage());reply(['error'=>'The website database is not configured. Please contact the site administrator.'],503);}
 catch(Throwable $e){error_log('Club auth: '.$e->getMessage());reply(['error'=>'The account service is unavailable. Please try again later.'],503);}

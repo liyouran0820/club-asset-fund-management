@@ -11,7 +11,9 @@ A club asset and fund management website built with Tabler, PHP, and MySQL/Maria
 
 ## Deploy to the Server
 
-Extract the deployment archive into the directory that serves `/clubasset/`. Check that `index.html`, `router.php`, and `.htaccess` are in that directory. On Apache, `.htaccess` requires `mod_rewrite` and `AllowOverride FileInfo` to route pages through PHP. Keep the existing PHP routing on other servers and preserve the server's database settings when uploading.
+Extract the deployment archive into the directory that serves `/clubasset/`. Check that `index.html`, `router.php`, and `.htaccess` are in that directory. On Apache, `.htaccess` requires `mod_rewrite` and `AllowOverride FileInfo` to route pages through PHP. Keep the existing PHP routing on other servers.
+
+Keep the server's `api/config.local.php` or its previously configured `test-db.php`. If the server has neither configuration file, copy [`api/config.example.php`](api/config.example.php) to `api/config.local.php` and fill in the database name, username, and password. You can also set `CLUB_DB_HOST`, `CLUB_DB_PORT`, `CLUB_DB_NAME`, `CLUB_DB_USER`, and `CLUB_DB_PASSWORD` in the PHP process environment. Environment variables override file settings.
 
 ## System Administrators and Club Members
 

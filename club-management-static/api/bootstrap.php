@@ -1,17 +1,13 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__.'/../test-db.php';
+require_once __DIR__.'/paths.php';
+require_once __DIR__.'/database.php';
 date_default_timezone_set('Asia/Shanghai');
 const SYSTEM_ADMIN_LOGIN = 'admin';
 const SYSTEM_ADMIN_EMAIL = 'admin@email.com';
-function app_url(string $path): string {
-    $requestPath=parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
-    $inClubAsset=is_string($requestPath) && ($requestPath==='/clubasset' || str_starts_with($requestPath,'/clubasset/'));
-    return ($inClubAsset?'/clubasset':'').$path;
-}
 function db(): PDO {
     static $pdo;
-    return $pdo ??= connectClubDatabase(clubDatabaseSettings());
+    return $pdo ??= connect_project_database(project_database_settings());
 }
 function database_columns(): array {
     static $columns;
@@ -41,7 +37,8 @@ function insert_account(string $name, string $email, string $passwordHash, strin
 function start_session(): void {
     if(session_status()===PHP_SESSION_ACTIVE)return;
     ini_set('session.use_strict_mode','1');ini_set('session.gc_maxlifetime','604800');
-    session_name('club_session');session_set_cookie_params(['lifetime'=>0,'path'=>'/','httponly'=>true,'samesite'=>'Lax','secure'=>false]);session_start();
+    session_name('club_session');session_set_cookie_params(['lifetime'=>0,'path'=>'/','httponly'=>true,'samesite'=>'Lax','secure'=>false]);
+    if (!session_start()) throw new RuntimeException('Unable to start the account session.');
     $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
 }
 function current_user(): ?array {

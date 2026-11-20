@@ -1,13 +1,11 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__.'/bootstrap.php';
-require_once __DIR__.'/business-records.php';
+require_once __DIR__.'/http.php';
+begin_api_response();
 
 function management_reply(array $data, int $status = 200): never {
-    http_response_code($status);
-    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
-    exit;
+    send_api_json($data, $status);
 }
 
 function management_text(array $input, string $field): string {
@@ -132,12 +130,10 @@ function submit_inventory_request(array $input, array $membership): never {
     management_reply(['ok'=>true], 201);
 }
 
-start_session();
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
-header('X-Content-Type-Options: nosniff');
-
 try {
+    require_once __DIR__.'/bootstrap.php';
+    require_once __DIR__.'/business-records.php';
+    start_session();
     $user = current_user();
     if (!$user) management_reply(['error'=>'请先登录。'], 401);
     $userId = (int)$user['user_id'];

@@ -3,13 +3,35 @@
   const endpoint=new URL('api/auth.php',appRoot).href;
   const entry=new URL('index.html',appRoot);
   window.clubI18n?.register({'此社团暂无可用工作台':'No dashboard is available for this club yet.'});
-  let session;
+  let session, pendingSession;
   const message=(node,text)=>{node.textContent=text;node.hidden=!text;};
-  async function load(){const response=await fetch(endpoint+'?action=me',{cache:'no-store'});const data=await response.json();if(!response.ok)throw Error(data.error || 'The account service is unavailable.');return session=data;}
+  const invalidResponse='The account service returned an invalid response. Please contact the site administrator.';
+  async function accountRequest(action, options = {}) {
+    let response;
+    try { response=await fetch(endpoint+'?action='+action,{cache:'no-store',...options}); }
+    catch { throw Error('Could not reach the account service. Check your connection and try again.'); }
+    if (!(response.headers.get('content-type') || '').toLowerCase().includes('application/json')) {
+      throw Error(invalidResponse);
+    }
+    let data;
+    try { data=await response.json(); }
+    catch { throw Error(invalidResponse); }
+    if (!data || typeof data!=='object' || Array.isArray(data)) throw Error(invalidResponse);
+    if (!response.ok) throw Error(typeof data.error==='string' && data.error || 'The account request failed.');
+    return data;
+  }
+  function load() {
+    pendingSession ??= accountRequest('me').then(data=>{
+      if (typeof data.csrf!=='string') throw Error(invalidResponse);
+      return session=data;
+    }).finally(()=>{pendingSession=undefined;});
+    return pendingSession;
+  }
   async function post(action,data){
     if(!session)await load();
-    const response=await fetch(endpoint+'?action='+action,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':session.csrf},body:JSON.stringify(data)});
-    const result=await response.json();if(!response.ok)throw Error(result.error || 'The request failed.');return result;
+    const result=await accountRequest(action,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':session.csrf},body:JSON.stringify(data)});
+    if (result.ok!==true || (action==='login' && typeof result.redirect!=='string')) throw Error(invalidResponse);
+    return result;
   }
   const login=document.querySelector('#account-login');
   const register=document.querySelector('#account-register');

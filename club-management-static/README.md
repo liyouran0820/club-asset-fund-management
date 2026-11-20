@@ -11,7 +11,9 @@
 
 ## 服务器部署
 
-将部署包解压到站点现有 `/clubasset/` 对应的目录，确认 `index.html`、`router.php` 和 `.htaccess` 位于同一级。Apache 使用 `.htaccess` 将页面请求交给 PHP 路由，需要启用 `mod_rewrite` 和该目录的 `AllowOverride FileInfo`。其他服务器需保留现有的 PHP 路由配置。上传时保留服务器现有的数据库配置。
+将部署包解压到站点现有 `/clubasset/` 对应的目录，确认 `index.html`、`router.php` 和 `.htaccess` 位于同一级。Apache 使用 `.htaccess` 将页面请求交给 PHP 路由，需要启用 `mod_rewrite` 和该目录的 `AllowOverride FileInfo`。其他服务器需保留现有的 PHP 路由配置。
+
+保留服务器上的 `api/config.local.php` 或原先已配置的 `test-db.php`。如果服务器没有数据库配置，将 [`api/config.example.php`](api/config.example.php) 复制成 `api/config.local.php`，填入实际的数据库名、用户名和密码。也可通过 PHP 进程的 `CLUB_DB_HOST`、`CLUB_DB_PORT`、`CLUB_DB_NAME`、`CLUB_DB_USER` 和 `CLUB_DB_PASSWORD` 设置。环境变量优先于文件。
 
 ## 系统管理员与社团成员
 

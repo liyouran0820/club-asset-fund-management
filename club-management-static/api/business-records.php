@@ -100,6 +100,7 @@ function download_invoice(string $invoiceId, array $scope): never {
     $query->execute([$invoiceId, ...$values]);
     $attachment = $query->fetchColumn();
     if ($attachment === false) management_reply(['error'=>'找不到这张发票。'], 404);
+    ob_clean();
     header('Content-Type: application/octet-stream');
     header('Content-Disposition: attachment; filename="invoice-'.$invoiceId.'"');
     echo $attachment;

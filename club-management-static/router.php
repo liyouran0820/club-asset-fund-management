@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require __DIR__.'/api/bootstrap.php';
+require_once __DIR__.'/api/paths.php';
 $root=__DIR__;
 $requestPath=rawurldecode(parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH) ?: '/');
 $path=substr($requestPath,strlen(app_url('')));
@@ -18,6 +18,7 @@ if(preg_match('#^/assets/[a-zA-Z0-9_./-]+\.([a-z0-9]+)$#',$path,$asset) && isset
     header('Content-Type: '.$assetTypes[$asset[1]]);readfile($file);return true;
 }
 if(!str_ends_with($path,'.html') && $path!=='/'){http_response_code(404);exit('Not found');}
+require_once __DIR__.'/api/bootstrap.php';
 start_session();header('Cache-Control: no-store');
 $entry=$path==='/' || $path==='/index.html';
 $public=$entry || $path==='/register.html';

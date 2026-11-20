@@ -5,11 +5,11 @@ require_once __DIR__.'/create-system-admin.php';
 $seedPassword=getenv('CLUB_SEED_PASSWORD');
 if(!$seedPassword || strlen($seedPassword)<8)throw new RuntimeException('Set CLUB_SEED_PASSWORD to a test password of at least 8 characters before running this script.');
 
-$settings=clubDatabaseSettings();
+$settings=project_database_settings();
 $schema=file_get_contents(__DIR__.'/local-schema.sql');
 if($schema===false)throw new RuntimeException('Cannot read local-schema.sql.');
 
-$pdo=connectClubDatabase($settings, false);
+$pdo=connect_project_database($settings, false);
 $database=$settings['database'];
 $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
 $pdo->exec("USE `{$database}`");
