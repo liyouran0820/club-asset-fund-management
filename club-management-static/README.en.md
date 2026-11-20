@@ -15,11 +15,11 @@ Extract the deployment archive into the directory that serves `/clubasset/`. Che
 
 ## System Administrators and Club Members
 
-1. Import [`database/schema.sql`](../database/schema.sql) for a fresh database. For an existing project database, import only [`20261120_add_system_administrators.sql`](../database/migrations/20261120_add_system_administrators.sql). Either file creates the system administrator with the sign-in name `admin` and email address `admin@email.com`.
-2. Save the `password` from the final query result when the account is first created. Rerunning the import preserves existing accounts and passwords. Use an import method that shows query results, such as the phpMyAdmin SQL tab for the migration or the MySQL client.
+1. Select the newly created project database and import [`database/schema.sql`](../database/schema.sql). The schema creates the system administrator with the sign-in name `admin` and email address `admin@email.com`.
+2. Save the `password` from the final query result. Use a method that displays query results, such as the phpMyAdmin SQL tab or the MySQL client. Rerunning the import preserves existing accounts and passwords.
 3. Sign in with `admin` and the generated password. The system administrator can create clubs and assign presidents. Presidents can add registered members by email from their club workspaces. New members can refresh My Clubs to enter the workspace.
 
-SQL password generation supports MySQL 5.7+ and MariaDB 10.10+. On older servers or in the local demo database, create the tables first, then run `php tools/create-system-admin.php` from `club-management-static` to generate and display the password once.
+SQL password generation supports MySQL 5.7+ and MariaDB 10.10+. If an older server reports that PHP is needed, run `php tools/create-system-admin.php` from `club-management-static` to create the account and generate its password.
 
 System administrators can view all accounts, clubs, memberships, and business records in the shared database. They can also change membership roles. Memberships referenced by historical records are retained. Presidents can only add regular members to their own clubs.
 
@@ -27,7 +27,7 @@ System administrators can view all accounts, clubs, memberships, and business re
 
 Open [`club-management-static/test-db.php`](test-db.php) and replace `$database`, `$username`, and `$password` at the top of the file with your local database name, username, and password. If your database account has no password, leave `$password = '';` as is. On Windows or macOS, run `php test-db.php` from `club-management-static` to check the connection.
 
-If the database does not exist yet, set a sample website password of at least eight characters as `CLUB_SEED_PASSWORD`, then run `php tools/setup-database.php` from the same directory. The script creates the selected database, loads [`tools/local-schema.sql`](tools/local-schema.sql), and adds the sample accounts. Use a separate database for the demo. Rerunning setup keeps existing account passwords.
+If the demo database does not exist yet, set a sample website password of at least eight characters as `CLUB_SEED_PASSWORD`, then run `php tools/setup-database.php` from the same directory. Use a separate database for the demo. The script loads [`tools/local-schema.sql`](tools/local-schema.sql) and creates the sample accounts and system administrator. Save the generated administrator password shown on the first run. Rerunning setup keeps existing account passwords.
 
 To start the local site, run `php -S 127.0.0.1:8765 -t . router.php` from `club-management-static`. To sign in, use one of these email addresses and the sample website password.
 

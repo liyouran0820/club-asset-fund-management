@@ -15,11 +15,11 @@
 
 ## 系统管理员与社团成员
 
-1. 新库导入 [`database/schema.sql`](../database/schema.sql)。现有项目数据库只需导入 [`20261120_add_system_administrators.sql`](../database/migrations/20261120_add_system_administrators.sql)。两份 SQL 都会创建登录名为 `admin`、邮箱为 `admin@email.com` 的系统管理员。
-2. 保存首次成功创建时最后一条查询返回的 `password`。重复导入不会改动已有账号或密码。请使用能显示查询结果的导入方式，例如在 phpMyAdmin 的「SQL」页执行迁移，或用 MySQL 客户端导入。
+1. 选中新建的项目数据库，导入 [`database/schema.sql`](../database/schema.sql)。建表时会同时创建系统管理员，登录名为 `admin`，邮箱为 `admin@email.com`。
+2. 保存最后一条查询返回的 `password`。请使用能显示查询结果的执行方式，例如 phpMyAdmin 的「SQL」页或 MySQL 客户端。重复导入会保留已有账号和密码。
 3. 使用 `admin` 和生成的密码登录。系统管理员可以创建社团并指定社长。社长在本社团工作台按注册邮箱添加新人。新人刷新「我的社团」即可进入工作台。
 
-SQL 随机密码功能适用于 MySQL 5.7+ 和 MariaDB 10.10+。旧版数据库或本地演示库可以在完成建表后从 `club-management-static` 运行 `php tools/create-system-admin.php`，首次创建时会生成并显示随机密码。
+SQL 随机密码功能适用于 MySQL 5.7+ 和 MariaDB 10.10+。如果较早版本的数据库在导入结果中提示使用 PHP，请在 `club-management-static` 运行 `php tools/create-system-admin.php` 生成管理员账号和密码。
 
 系统管理员可以查看全部账号、社团、成员和已入库的业务记录，也可以调整成员角色。已关联历史业务的成员记录保留。社长只能给本社团添加普通成员。
 
@@ -27,7 +27,7 @@ SQL 随机密码功能适用于 MySQL 5.7+ 和 MariaDB 10.10+。旧版数据库�
 
 打开 [`club-management-static/test-db.php`](test-db.php)，将文件顶部的 `$database`、`$username` 和 `$password` 替换为你的本地数据库名、用户名和密码。如果数据库账号没有设置密码，保留 `$password = '';`。Windows 和 macOS 都可以在 `club-management-static` 目录运行 `php test-db.php` 检查连接。
 
-如果数据库还没有创建，先将 `CLUB_SEED_PASSWORD` 设为至少 8 个字符的网站测试密码，再在同一目录运行 `php tools/setup-database.php`。脚本会创建指定数据库，执行 [`tools/local-schema.sql`](tools/local-schema.sql) 建表，并添加测试账号。请为演示使用独立数据库。重复执行会保留已有账号的密码。
+如果演示数据库还没有创建，先将 `CLUB_SEED_PASSWORD` 设为至少 8 个字符的网站测试密码，再在同一目录运行 `php tools/setup-database.php`。脚本会创建独立的演示数据库，执行 [`tools/local-schema.sql`](tools/local-schema.sql) 建表，并创建测试账号和系统管理员。首次运行时请保存终端显示的管理员随机密码。重复执行会保留已有账号的密码。
 
 在 `club-management-static` 目录运行 `php -S 127.0.0.1:8765 -t . router.php` 启动本地网站。用下表任一邮箱和网站测试密码登录。
 
