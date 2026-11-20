@@ -7,7 +7,11 @@ try {
     $action=$_GET['action'] ?? 'me';
     if($_SERVER['REQUEST_METHOD']==='GET' && $action==='me') {
         $user=current_user();$list=$user?memberships((int)$user['user_id']):[];
-        foreach($list as &$membership)$membership['url']=membership_path($user,$membership).'dashboard.html';unset($membership);
+        foreach ($list as &$membership) {
+            $path = membership_path($user, $membership);
+            $membership['url'] = $path === null ? null : app_url($path.'dashboard.html');
+        }
+        unset($membership);
         reply(['user'=>$user,'memberships'=>$list,'csrf'=>$_SESSION['csrf']]);
     }
     if($_SERVER['REQUEST_METHOD']!=='POST')reply(['error'=>'Method not allowed.'],405);
@@ -23,8 +27,14 @@ try {
         if(!filter_var($email,FILTER_VALIDATE_EMAIL) || strlen($email)>190)reply(['error'=>'Enter a valid email address.'],422);
         if(strlen($password)<8 || strlen($password)>72)reply(['error'=>'Use a password between 8 and 72 characters.'],422);
         if($password!==($input['confirm'] ?? ''))reply(['error'=>'The passwords do not match.'],422);
-        $q=db()->prepare('INSERT INTO student_user_accounts(full_name,email,password_hash,app_slug) VALUES(?,?,?,?)');
-        try {$q->execute([$name,$email,password_hash($password,PASSWORD_DEFAULT),'user-'.bin2hex(random_bytes(12))]);}
+        $values = [$name, $email, password_hash($password, PASSWORD_DEFAULT)];
+        if (isset(auth_table_columns()['student_user_accounts']['app_slug'])) {
+            $q = db()->prepare('INSERT INTO student_user_accounts(full_name,email,password_hash,app_slug) VALUES(?,?,?,?)');
+            $values[] = 'user-'.bin2hex(random_bytes(12));
+        } else {
+            $q = db()->prepare('INSERT INTO student_user_accounts(full_name,email,password_hash) VALUES(?,?,?)');
+        }
+        try {$q->execute($values);}
         catch(PDOException $e){if($e->getCode()==='23000')reply(['error'=>'This email address is already registered.'],409);throw $e;}
         reply(['ok'=>true],201);
     }
@@ -36,7 +46,7 @@ try {
         if(!$user || !password_verify($password,$user['password_hash'])){$_SESSION['attempts']=($_SESSION['attempts'] ?? 0)+1;$_SESSION['attempt_time']=time();reply(['error'=>'Incorrect email address or password.'],401);}
         session_regenerate_id(true);$_SESSION['user_id']=(int)$user['user_id'];$_SESSION['attempts']=0;$_SESSION['csrf']=bin2hex(random_bytes(32));
         if(!empty($input['remember']))setcookie(session_name(),session_id(),['expires'=>time()+604800,'path'=>'/','httponly'=>true,'samesite'=>'Lax']);
-        reply(['ok'=>true,'redirect'=>'/my-clubs.html']);
+        reply(['ok'=>true,'redirect'=>app_url('/my-clubs.html')]);
     }
     reply(['error'=>'Unknown action.'],404);
 } catch(JsonException $e){reply(['error'=>'Invalid request.'],400);}

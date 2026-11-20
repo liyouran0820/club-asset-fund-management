@@ -7,7 +7,11 @@
 ## 访问网页
 
 - **在线访问**：打开 [社团资产与经费管理系统](https://www.ustitest.com/clubasset)，使用网站账号登录。
-- **本地测试**：按下文配置并启动网站，再打开 [本地登录页](http://127.0.0.1:8765/login.html)。
+- **本地测试**：按下文配置并启动网站，再打开 [本地登录页](http://127.0.0.1:8765/)。
+
+## 服务器部署
+
+将部署包解压到站点现有 `/clubasset/` 对应的目录，确认 `index.html`、`router.php` 和 `.htaccess` 位于同一级。Apache 使用 `.htaccess` 将页面请求交给 PHP 路由，需要启用 `mod_rewrite` 和该目录的 `AllowOverride FileInfo`。其他服务器需保留现有的 PHP 路由配置。上传时保留服务器现有的数据库配置。
 
 ## 连接数据库
 
