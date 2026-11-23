@@ -12,6 +12,11 @@ CREATE TABLE IF NOT EXISTS student_clubs (
     club_name VARCHAR(100) NOT NULL
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS club_system_administrators (
+    user_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    FOREIGN KEY (user_id) REFERENCES student_user_accounts (user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS student_club_memberships (
     membership_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,

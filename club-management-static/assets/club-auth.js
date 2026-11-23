@@ -2,20 +2,47 @@
   const appRoot=new URL('../',document.currentScript.src);
   const endpoint=new URL('api/auth.php',appRoot).href;
   const entry=new URL('index.html',appRoot);
-  window.clubI18n?.register({'此社团暂无可用工作台':'No dashboard is available for this club yet.'});
-  let session;
+  window.clubI18n?.register({
+    '此社团暂无可用工作台':'No dashboard is available for this club yet.',
+    '数据库业务':'Database operations',
+    '成员管理与数据库业务':'Member management and database operations',
+    '返回工作台':'Back to dashboard',
+  });
+  let session, pendingSession;
   const message=(node,text)=>{node.textContent=text;node.hidden=!text;};
-  async function load(){const response=await fetch(endpoint+'?action=me',{cache:'no-store'});const data=await response.json();if(!response.ok)throw Error(data.error || 'The account service is unavailable.');return session=data;}
+  const invalidResponse='The account service returned an invalid response. Please contact the site administrator.';
+  async function accountRequest(action, options = {}) {
+    let response;
+    try { response=await fetch(endpoint+'?action='+action,{cache:'no-store',...options}); }
+    catch { throw Error('Could not reach the account service. Check your connection and try again.'); }
+    if (!(response.headers.get('content-type') || '').toLowerCase().includes('application/json')) {
+      throw Error(invalidResponse);
+    }
+    let data;
+    try { data=await response.json(); }
+    catch { throw Error(invalidResponse); }
+    if (!data || typeof data!=='object' || Array.isArray(data)) throw Error(invalidResponse);
+    if (!response.ok) throw Error(typeof data.error==='string' && data.error || 'The account request failed.');
+    return data;
+  }
+  function load() {
+    pendingSession ??= accountRequest('me').then(data=>{
+      if (typeof data.csrf!=='string') throw Error(invalidResponse);
+      return session=data;
+    }).finally(()=>{pendingSession=undefined;});
+    return pendingSession;
+  }
   async function post(action,data){
     if(!session)await load();
-    const response=await fetch(endpoint+'?action='+action,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':session.csrf},body:JSON.stringify(data)});
-    const result=await response.json();if(!response.ok)throw Error(result.error || 'The request failed.');return result;
+    const result=await accountRequest(action,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':session.csrf},body:JSON.stringify(data)});
+    if (result.ok!==true || (action==='login' && typeof result.redirect!=='string')) throw Error(invalidResponse);
+    return result;
   }
   const login=document.querySelector('#account-login');
   const register=document.querySelector('#account-register');
   if(login || register) {
     const form=login || register;const status=form.querySelector('[data-auth-error]');
-    load().then(data=>{if(login && data.user)location.replace(new URL('my-clubs.html',appRoot));})
+    load().then(data=>{if(login && data.user)location.replace(new URL(data.systemAdmin?'admin.html':'my-clubs.html',appRoot));})
       .catch(error=>message(status,error.message));
     form.addEventListener('submit',async event=>{
       event.preventDefault();if(!form.reportValidity())return;
@@ -39,6 +66,7 @@
   });
   load().then(data=>{
     if(!data.user){location.replace(entry);return;}
+    document.querySelectorAll('[data-system-admin]').forEach(link=>{link.hidden=!data.systemAdmin;});
     const heading=document.querySelector('[data-account-name]');if(heading)heading.textContent=data.user.full_name;
     const grid=document.querySelector('[data-membership-grid]');if(!grid)return;
     grid.replaceChildren();
@@ -54,6 +82,12 @@
       if (membership.url) {
         const link=document.createElement('a');link.className='btn btn-primary w-100';link.textContent='进入工作台';link.href=membership.url;
         body.append(link);
+        if (membership.role==='leader' && membership.workspaceUrl) {
+          const workspace=document.createElement('a');workspace.className='btn btn-link w-100 mt-2';
+          workspace.textContent='成员管理与数据库业务';
+          workspace.href=membership.workspaceUrl;
+          body.append(workspace);
+        }
       } else {
         const unavailable=document.createElement('p');unavailable.className='text-secondary mb-0';
         unavailable.textContent='此社团暂无可用工作台';body.append(unavailable);

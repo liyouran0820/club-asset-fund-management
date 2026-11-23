@@ -64,7 +64,7 @@
     if (!href || href.startsWith('#')) return href;
     const [path, fragment] = href.split('#');
     const [file, query] = path.split('?');
-    if (!file.endsWith('.html') || file.includes(':')) return href;
+    if (file.includes(':') || (!file.endsWith('.html') && !/(^|\/)club\.php$/.test(file))) return href;
     const next = new URLSearchParams(query);
     next.set('lang', lang);
     next.set('theme', theme);
