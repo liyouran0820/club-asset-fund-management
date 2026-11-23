@@ -13,6 +13,10 @@ A club asset and fund management website built with Tabler, PHP, and MySQL/Maria
 
 Extract the deployment archive into the directory that serves `/clubasset/`. Check that `index.html`, `router.php`, and `.htaccess` are in that directory. On Apache, `.htaccess` requires `mod_rewrite` and `AllowOverride FileInfo` to route pages through PHP. Keep the existing PHP routing on other servers.
 
+Enable PHP for the Nginx site. The member workspace loads directly through `club.php`, so it needs no additional rewrite rule.
+
+When upgrading from a version with a `demo/` directory, remove the old `clubasset/demo/` directory after extracting the new files.
+
 Keep the server's `api/config.local.php` or its previously configured `test-db.php`. If the server has neither configuration file, copy [`api/config.example.php`](api/config.example.php) to `api/config.local.php` and fill in the database name, username, and password. You can also set `CLUB_DB_HOST`, `CLUB_DB_PORT`, `CLUB_DB_NAME`, `CLUB_DB_USER`, and `CLUB_DB_PASSWORD` in the PHP process environment. Environment variables override file settings.
 
 ## System Administrators and Club Members
@@ -43,8 +47,9 @@ To start the local site, run `php -S 127.0.0.1:8765 -t . router.php` from `club-
 
 ## Current data storage
 
-- Login, registration, clubs, and memberships use MySQL. The club workspace reads shared records and saves new purchase, borrowing, and supply requests in the corresponding business tables.
-- The demo workspace continues to use local browser storage. Existing demo records are shown in the demo workspace and do not appear in the system administration records.
+- Login, registration, clubs, and memberships use MySQL. Database Operations reads shared records and saves new purchase, borrowing, and supply requests in the corresponding business tables.
+- With the full project schema, the item catalogue and available-stock counts use MySQL inventory. The cross-club catalogue shows non-consumable items from other clubs the current account has joined.
+- Members open the shared dashboard from My Clubs. It shows the features for their role in the selected club and saves its documents in the current browser.
 - Git commits do not include the local database, browser business records, or login sessions.
 
 ## Main files
@@ -59,7 +64,8 @@ To start the local site, run `php -S 127.0.0.1:8765 -t . router.php` from `club-
 - `api/auth.php`: login, registration, current user, and logout API.
 - `api/bootstrap.php`: database connection, session, and membership helpers.
 - `router.php`: PHP development router and page access checks.
-- `demo/`: club pages for the sample accounts. Access is checked against database memberships.
+- `api/member-workspace.php`: shared template for member workspaces.
+- `admin.html`: separate workspace for system administrators.
 - `tools/setup-database.php`: database and sample-account initialization without a fixed password.
 
 The unfinished stock-reservation change is not included in this running version.

@@ -158,10 +158,29 @@ try {
             $list = $query->fetchAll();
             management_reply(['rows'=>array_slice($list, 0, 25), 'more'=>count($list)>25]);
         }
-        if (in_array($action, ['workspace','roster','records','invoice'], true)) {
+        if (in_array($action, ['workspace','roster','records','invoice','inventory'], true)) {
             $clubId = management_text($_GET, 'club') !== '' ? management_club_id($_GET) : null;
             $membership = $clubId === null ? null : club_membership($userId, $clubId);
             management_require($systemAdmin || $membership !== null);
+            if ($action === 'inventory') {
+                management_require($membership !== null);
+                $tables = database_columns();
+                if (!isset($tables['club_inventory_units'], $tables['inventory_item_types'])) {
+                    management_reply(['error'=>'当前数据库缺少库存业务表。'], 409);
+                }
+                if (management_text($_GET, 'summary') === '1') {
+                    management_reply(['availability'=>inventory_availability($clubId)]);
+                }
+                $filters = [];
+                foreach (['catalog','asset','q','kind','status'] as $key) {
+                    $filters[$key] = management_text($_GET, $key);
+                }
+                if (strlen($filters['q'])>600) management_reply(['error'=>'搜索词过长。'], 422);
+                $clubIds = $filters['catalog'] === 'cross'
+                    ? array_values(array_diff(array_column(memberships($userId), 'club_id'), [$clubId]))
+                    : [$clubId];
+                management_reply(inventory_catalog($membership, $clubIds, $filters, management_offset()));
+            }
             if ($action === 'workspace') {
                 if ($clubId === null) management_reply(['error'=>'请选择社团。'], 422);
                 management_reply([

@@ -98,12 +98,3 @@ function club_membership(int $userId, string $clubId): ?array {
     }
     return null;
 }
-function membership_path(array $user,array $membership): ?string {
-    $prefix = ['AB0012'=>'photo', 'AB0013'=>'board'][$membership['club_id']] ?? null;
-    $suffix = ['member'=>'member', 'leader'=>'president', 'inventory'=>'inventory', 'finance'=>'finance'][$membership['role']] ?? null;
-    $slug = $user['app_slug'] ?? '';
-    if (!$prefix || !$suffix || !preg_match('/\A[a-z0-9]+(?:-[a-z0-9]+)*\z/', $slug)) return null;
-
-    $path = "/demo/{$slug}/{$prefix}-{$suffix}/";
-    return is_file(__DIR__.'/..'.$path.'dashboard.html') ? $path : null;
-}

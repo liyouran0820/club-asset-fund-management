@@ -21,7 +21,13 @@ A management website for student clubs that handles purchases, stock receipts, b
 - **Online access**. Sign in with your website account. [Club Asset and Fund Management System](https://www.ustitest.com/clubasset)
 - **Local testing**. Start local MySQL, follow the setup guide to configure the database and initialize demo accounts, then start PHP from `club-management-static`. [Local setup guide](club-management-static/README.en.md) · [Local sign-in page](http://127.0.0.1:8765/)
 
-The current version uses MySQL for **registration, sign-in, and club memberships**. **Business documents and notifications** are stored in the browser. The full project database schema contains **16 tables**. [Schema SQL](database/schema.sql) · [Database design](docs/database-schema.md)
+The current version uses MySQL for **registration, sign-in, club memberships, and shared workspace records**. The shared workspace supports record queries and purchase, borrowing, and consumable request submissions. Full approval, handover, repair, formatted document, and notification interactions still run in the browser demo workspace. The full project database schema contains **17 tables**. [Schema SQL](database/schema.sql) · [Database design](docs/database-schema.md)
+
+## Full database test data
+
+[Test SQL](database/test-data.sql) covers **all 17 tables**, adding **229 rows**, including 8 accounts, 3 clubs, 60 inventory units, and purchasing, receipts, reimbursements, invoice images, loans, consumables, repairs, write-offs, sales, and fund transactions. Import `database/schema.sql` into a fresh test database first, then follow the [accounts, import instructions, and feature checklist (Chinese)](docs/test-data-guide.md). All new fixture accounts use `ClubTest2026!`. Administrator tests reuse the existing `admin` account and its original password; no administrator is added.
+
+The guide maps each feature above to its current database or browser-demo test entry point and identifies operations that still need backend integration. Importing fixtures does not implement missing interfaces.
 
 ## Frontend Design
 

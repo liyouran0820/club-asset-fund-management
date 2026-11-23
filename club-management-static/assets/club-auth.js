@@ -2,7 +2,12 @@
   const appRoot=new URL('../',document.currentScript.src);
   const endpoint=new URL('api/auth.php',appRoot).href;
   const entry=new URL('index.html',appRoot);
-  window.clubI18n?.register({'此社团暂无可用工作台':'No dashboard is available for this club yet.'});
+  window.clubI18n?.register({
+    '此社团暂无可用工作台':'No dashboard is available for this club yet.',
+    '数据库业务':'Database operations',
+    '成员管理与数据库业务':'Member management and database operations',
+    '返回工作台':'Back to dashboard',
+  });
   let session, pendingSession;
   const message=(node,text)=>{node.textContent=text;node.hidden=!text;};
   const invalidResponse='The account service returned an invalid response. Please contact the site administrator.';
@@ -77,9 +82,11 @@
       if (membership.url) {
         const link=document.createElement('a');link.className='btn btn-primary w-100';link.textContent='进入工作台';link.href=membership.url;
         body.append(link);
-        if (membership.demoUrl) {
-          const demo=document.createElement('a');demo.className='btn btn-link w-100 mt-2';demo.textContent='演示工作台';demo.href=membership.demoUrl;
-          body.append(demo);
+        if (membership.role==='leader' && membership.workspaceUrl) {
+          const workspace=document.createElement('a');workspace.className='btn btn-link w-100 mt-2';
+          workspace.textContent='成员管理与数据库业务';
+          workspace.href=membership.workspaceUrl;
+          body.append(workspace);
         }
       } else {
         const unavailable=document.createElement('p');unavailable.className='text-secondary mb-0';

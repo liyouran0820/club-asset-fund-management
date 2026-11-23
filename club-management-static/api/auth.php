@@ -10,9 +10,9 @@ try {
     if($_SERVER['REQUEST_METHOD']==='GET' && $action==='me') {
         $user=current_user();$list=$user?memberships((int)$user['user_id']):[];
         foreach ($list as &$membership) {
-            $path = membership_path($user, $membership);
-            $membership['url'] = app_url('/workspace.html?club='.rawurlencode($membership['club_id']));
-            $membership['demoUrl'] = $path === null ? null : app_url($path.'dashboard.html');
+            $clubId = rawurlencode($membership['club_id']);
+            $membership['url'] = member_workspace_url($membership['club_id']);
+            $membership['workspaceUrl'] = app_url('/workspace.html?club='.$clubId);
         }
         unset($membership);
         reply(['user'=>$user,'memberships'=>$list,'systemAdmin'=>$user !== null && is_system_admin((int)$user['user_id']),'csrf'=>$_SESSION['csrf']]);

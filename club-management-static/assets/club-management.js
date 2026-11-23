@@ -436,6 +436,12 @@
   async function workspaceHome() {
     const club = new URLSearchParams(location.search).get('club') || '';
     const data = await request('workspace',{club});
+    const dashboard = session.memberships.find(membership=>membership.club_id === data.club.club_id)?.url;
+    const back = page.parentElement.querySelector('[data-member-dashboard]');
+    if (dashboard && back && !session.systemAdmin) {
+      back.href = dashboard;
+      back.hidden = false;
+    }
     page.querySelector('[data-workspace-title]').textContent = data.club.club_name;
     page.querySelector('[data-workspace-role]').textContent =
       data.club.club_id+' · '+(roles[data.membership?.role] || '系统管理员');

@@ -93,6 +93,71 @@ function business_rows(string $dataset, array $scope, int $offset): array {
     return ['rows'=>array_slice($rows, 0, 25), 'more'=>count($rows)>25];
 }
 
+function inventory_availability(string $clubId): array {
+    $query = db()->prepare("SELECT status, COUNT(*) AS total FROM club_inventory_units
+        WHERE club_id=? AND status IN ('available', 'available_for_issue') GROUP BY status");
+    $query->execute([$clubId]);
+    return $query->fetchAll(PDO::FETCH_KEY_PAIR) + ['available'=>0, 'available_for_issue'=>0];
+}
+
+function inventory_catalog(array $membership, array $clubIds, array $filters, int $offset): array {
+    if (!$clubIds) return ['rows'=>[], 'more'=>false];
+
+    $cross = ($filters['catalog'] ?? '') === 'cross';
+    $canArchive = in_array($membership['role'], ['leader', 'inventory'], true);
+    $archive = $canArchive && ($filters['catalog'] ?? '') === 'archive';
+    $state = $filters['status'] ?? '';
+    $conditions = ['a.club_id IN ('.implode(',', array_fill(0, count($clubIds), '?')).')'];
+    $values = $clubIds;
+    if ($cross) $conditions[] = "t.consumption_type='non_consumable'";
+    if ($archive) {
+        $conditions[] = "a.status='written_off'";
+    } elseif ($cross || !$canArchive || $state !== 'sold') {
+        $conditions[] = "a.status<>'sold'";
+    }
+
+    $asset = $filters['asset'] ?? '';
+    if ($asset !== '') {
+        $conditions[] = 'a.asset_id=?';
+        $values[] = $asset;
+        $offset = 0;
+    } else {
+        $search = $filters['q'] ?? '';
+        if ($search !== '') {
+            $pattern = '%'.strtr($search, ['!'=>'!!', '%'=>'!%', '_'=>'!_']).'%';
+            $conditions[] = "(t.item_name LIKE ? ESCAPE '!' OR a.asset_id LIKE ? ESCAPE '!')";
+            $values[] = $pattern;
+            $values[] = strtoupper($pattern);
+        }
+        $kind = ['非消耗品'=>'non_consumable', '消耗品'=>'consumable'][$filters['kind'] ?? ''] ?? null;
+        if ($kind !== null) {
+            $conditions[] = 't.consumption_type=?';
+            $values[] = $kind;
+        }
+        if ($state === 'available' || $state === 'unavailable') {
+            $conditions[] = $state === 'available'
+                ? "a.status IN ('available','available_for_issue')"
+                : "a.status NOT IN ('available','available_for_issue')";
+        } elseif ($canArchive && !$cross && in_array($state, ['available_only','available_for_issue','on_loan','issued','under_repair','written_off','sold'], true)) {
+            $conditions[] = 'a.status=?';
+            $values[] = $state === 'available_only' ? 'available' : $state;
+        }
+    }
+
+    $location = !$cross && in_array($membership['role'], ['leader','inventory','finance'], true)
+        ? 'a.storage_location' : 'NULL';
+    $where = implode(' AND ', $conditions);
+    $query = db()->prepare("SELECT a.asset_id, c.club_name, t.item_name, t.consumption_type,
+        {$location} AS storage_location, a.status
+        FROM club_inventory_units a
+        JOIN inventory_item_types t ON t.item_type_id=a.item_type_id
+        JOIN student_clubs c ON c.club_id=a.club_id
+        WHERE {$where} ORDER BY a.asset_id LIMIT 26 OFFSET {$offset}");
+    $query->execute($values);
+    $rows = $query->fetchAll();
+    return ['rows'=>array_slice($rows, 0, 25), 'more'=>count($rows)>25];
+}
+
 function download_invoice(string $invoiceId, array $scope): never {
     [$joins, $where, $values] = $scope;
     $filter = $where === '' ? '' : ' AND ('.$where.')';
