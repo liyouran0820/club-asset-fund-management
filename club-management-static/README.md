@@ -4,6 +4,16 @@
 
 本网站使用 Tabler、PHP 和 MySQL/MariaDB。
 
+## 社团风采与入社申请更新
+
+“我的社团”包含宣传背景卡片、连续手风琴风采展示和社团详情。成员可以申请加入，社长和系统管理员在“成员管理”审核；社长也可按邮箱或用户编号添加普通成员。社长待办与提醒同步待审申请。工作台包含合并后的新版样式和动效。
+
+部署此版本前，在网站实际连接的项目库执行一次 [`database/migrations/20261124-club-discovery.sql`](../database/migrations/20261124-club-discovery.sql)，只新增入社申请表，原17张表不重建。已有安装不要重新导入整个 `schema.sql` 或测试数据。宣传内容保存为 JSON 和 SVG，不新增风采表。
+
+若需要展示样例社团，可运行 [`database/seed-showcase-clubs.sql`](../database/seed-showcase-clubs.sql)，只补充不存在的社团编号；正式社长由管理员分配。服务器配置及数据库密码须保留原值。本地测试库与启动器不在仓库内。
+
+详见[功能、表模式、查询与部署说明](../docs/club-discovery-guide.txt)。
+
 ## 访问网页
 
 - **在线访问**：打开 [社团资产与经费管理系统](https://www.ustitest.com/clubasset)，使用网站账号登录。

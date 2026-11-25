@@ -43,6 +43,9 @@ function member_workspace_page(array $user, array $membership, string $page, boo
             $assetActions,
         ],
     ];
+    if ($leader) {
+        $navigation['members'] = ['成员管理', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M20 8v6M17 11h6', []];
+    }
     if ($leader || $finance) {
         $navigation['funds'] = [
             '经费',
@@ -70,22 +73,27 @@ function member_workspace_page(array $user, array $membership, string $page, boo
 <!doctype html>
 <html lang="en">
 <head>
+  <link rel="icon" type="image/svg+xml" href="<?= $asset('club-mark.svg?v=20261124-mono') ?>">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= $title ?> · 社团资产与经费</title>
   <link rel="stylesheet" href="<?= $asset('css/tabler.min.css') ?>">
+  <link rel="stylesheet" href="<?= $asset('css/workspace-flat.css?v=20261124-merged') ?>">
   <script defer src="<?= $asset('club-i18n.js?v=20261119-notifications-18') ?>"></script>
   <script defer src="<?= $asset('project-ui.js?v=20261123-member-links') ?>"></script>
   <script defer src="<?= $asset('club-auth.js?v=20261122-member-workspace') ?>"></script>
   <script defer src="<?= $asset('club-docx.js?v=20261119-notifications-18') ?>"></script>
-  <script defer src="<?= $asset('club-forms.js?v=20261123-inventory-catalog') ?>"></script>
+  <script defer src="<?= $asset('club-forms.js?v=20261124-partner-merged') ?>"></script>
+  <link rel="stylesheet" href="<?= $asset('css/club-discovery.css?v=20261124-cover-cards') ?>">
+  <script defer src="<?= $asset('club-discovery.js?v=20261124-cover-cards') ?>"></script>
+  <script defer src="<?= $asset('workspace-motion.js?v=20261124-merged') ?>"></script>
 </head>
 <body>
   <a class="visually-hidden-focusable" href="#main">跳到主要内容</a>
   <div class="page">
     <header class="navbar navbar-expand-md" data-bs-theme="dark">
       <div class="container-xl d-flex justify-content-between gap-2 flex-wrap">
-        <a class="navbar-brand" href="<?= $pageUrl('dashboard') ?>">社团资产与经费</a>
+        <a class="navbar-brand" href="<?= $pageUrl('dashboard') ?>"><img src="<?= $asset('club-mark.svg?v=20261124-mono') ?>" width="36" height="36" class="me-2" alt="" aria-hidden="true"><span>社团资产与经费</span></a>
         <div class="navbar-nav flex-row flex-wrap justify-content-end align-items-center ms-auto gap-3">
           <div class="nav-item dropdown">
             <button type="button" class="nav-link position-relative" data-menu aria-expanded="false" aria-label="显示主题" title="显示主题">
@@ -133,10 +141,10 @@ function member_workspace_page(array $user, array $membership, string $page, boo
         <nav class="navbar-collapse" aria-label="业务导航">
           <ul class="navbar-nav flex-wrap">
             <?php foreach ($navigation as $section => [$label, $icon, $actions]): ?>
-              <?php $dropdown = $section !== 'dashboard'; ?>
+              <?php $dropdown = !in_array($section, ['dashboard','members'], true); ?>
               <li class="nav-item<?= $dropdown ? ' dropdown' : '' ?><?= $section === $page ? ' active' : '' ?>">
                 <a class="nav-link<?= $dropdown ? ' dropdown-toggle' : '' ?>"
-                   href="<?= $dropdown ? '#nav-'.$section : $pageUrl('dashboard') ?>"
+                   href="<?= $dropdown ? '#nav-'.$section : $pageUrl($section) ?>"
                    <?php if ($dropdown): ?>data-menu role="button" aria-haspopup="true" aria-expanded="false"<?php endif; ?>>
                   <span class="nav-link-icon d-md-none d-lg-inline-block">
                     <svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="<?= $icon ?>"/></svg>
@@ -170,7 +178,6 @@ function member_workspace_page(array $user, array $membership, string $page, boo
           <?php if ($assetDetail): ?>
             <a class="btn btn-outline-primary mb-3" href="<?= $pageUrl('assets') ?>">返回物品目录</a>
           <?php endif; ?>
-          <p class="text-secondary small mb-0 d-print-none">此工作台的单据保存在当前浏览器。</p>
         </div>
         <section id="club-records" class="container-xl mt-3" aria-label="本次新建单据"></section>
       </main>

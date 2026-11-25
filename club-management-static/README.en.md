@@ -4,6 +4,14 @@
 
 A club asset and fund management website built with Tabler, PHP, and MySQL/MariaDB.
 
+## Club discovery and membership applications
+
+My Clubs now includes image-backed membership cards and a continuous accordion showcase. Members can apply to join; presidents and system administrators review applications in Members. Presidents can also add a registered member by email or user ID. Pending applications appear in president tasks and reminders. Workspace styles and motion effects include the reviewed partner changes.
+
+Before deploying, run [`database/migrations/20261124-club-discovery.sql`](../database/migrations/20261124-club-discovery.sql) against the configured project database. This adds one application table; do not reimport the full schema or test fixtures into an existing installation. Publicity content is stored in JSON and SVG, not another table.
+
+The optional [`database/seed-showcase-clubs.sql`](../database/seed-showcase-clubs.sql) adds missing sample club IDs without replacing existing names. Assign real presidents through administration. Preserve server database configuration; local test databases, launchers and passwords are excluded. See [feature and deployment notes](../docs/club-discovery-guide.txt).
+
 ## Website Access
 
 - **Online**: Sign in to the [Club Asset and Fund Management System](https://www.ustitest.com/clubasset) with your website account.
