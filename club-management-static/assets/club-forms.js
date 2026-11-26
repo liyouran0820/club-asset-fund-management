@@ -1,6 +1,6 @@
 (() => {
   const page = document.querySelector('main[data-page]');
-  if (!page) return;
+  if (!page || page.dataset.page==='members') return;
   const { actor, actorId, club, clubId, role } = page.dataset;
   const recordStorage = 'club-user-created-records-v2';
   const clubStorage = recordStorage+':'+clubId;
@@ -13,6 +13,7 @@
     try { legacyStorage = localStorage.getItem(clubStorage) === null; } catch {}
   }
   const identity = {actor,actorId};
+  let pendingJoinApplications=[];
   const sameActor = (left,right) => left.actorId && right.actorId
     ? left.actorId === right.actorId
     : legacyStorage && left.actor === right.actor;
@@ -30,6 +31,7 @@
     return url.href;
   }
   window.clubI18n?.register({
+    '今天你要和我们一起创造什么？':'What will you build with us today?',
     '此工作台的单据保存在当前浏览器。':'Documents in this workspace are saved in this browser.',
     '正在读取物品目录…':'Loading inventory…',
     '无法读取数据库库存。':'Unable to load inventory from the database.',
@@ -46,6 +48,32 @@
     under_repair:'维修中', written_off:'已报废', sold:'已出售',
   };
   let catalog, availability, inventoryError;
+  let formStock = [];
+  async function loadFormStock() {
+    const items = [];
+    for (const section of ['own','cross']) {
+      let offset = 0, more;
+      do {
+        const endpoint = new URL('../api/management.php', assetRoot);
+        endpoint.searchParams.set('action','inventory');
+        endpoint.searchParams.set('club',clubId);
+        endpoint.searchParams.set('catalog',section);
+        endpoint.searchParams.set('offset',String(offset));
+        const response = await fetch(endpoint,{cache:'no-store'});
+        const result = await response.json();
+        if (!response.ok) throw Error(result.error || '无法读取数据库库存。');
+        items.push(...result.rows.map(item=>({
+          id:item.asset_id,club:item.club_name,name:item.item_name,
+          kind:item.consumption_type==='consumable'?'消耗品':'非消耗品',
+          status:databaseStatuses[item.status],location:item.storage_location || '—',
+        })));
+        offset += result.rows.length;
+        more = result.more;
+        if (more && !result.rows.length) throw Error('无法读取数据库库存。');
+      } while (more);
+    }
+    formStock = items;
+  }
   async function loadDatabaseInventory() {
     const endpoint = new URL('../api/management.php', assetRoot);
     endpoint.searchParams.set('action','inventory');
@@ -104,7 +132,7 @@
   let records = [];
   const isLoan = r => ['borrow','issue'].includes(r.type);
   const orderLabel = type => type==='borrow' ? '借用单' : '领用单';
-  const labelFor = r => r.document==='execution' ? orderLabel(r.type) : fields[r.type][0];
+  const labelFor = r => r.type==='join' ? '入社申请' : r.document==='execution' ? orderLabel(r.type) : fields[r.type][0];
   function makeOrder(request,status='待发放') {
     return {...request,id:(request.type==='borrow'?'LO-':'IO-')+request.id,
       applicationId:request.id,document:'execution',status};
@@ -217,8 +245,9 @@
     {id:'AB0013AA9012',club:'桌游社',name:'记分纸（1 包）',kind:'消耗品',location:'桌游社活动室'}
   ];
   function inventory() {
-    const initialStock = legacyStorage ? starterStock : [];
-    return [...initialStock,...records.flatMap(r => r.stock || [])].map(item => {
+    const initialStock = databaseInventory ? formStock : legacyStorage ? starterStock : [];
+    const combined = new Map([...initialStock,...records.flatMap(r => r.stock || [])].map(item=>[item.id,item]));
+    return [...combined.values()].map(item => {
       const used=records.find(r=>isLoan(r) && r.document==='execution' && assetOf(r)===item.id && ['已发放','待归还验收','已领用'].includes(r.status));
       const reports=records.filter(r=>r.type==='damage' && r.club===item.club && assetOf(r)===item.id);
       const sold=records.some(r=>r.type==='sale' && r.club===item.club && assetOf(r)===item.id);
@@ -226,7 +255,7 @@
         :reports.some(r=>['已确认报损','已损坏'].includes(r.status))?'已损坏'
         :reports.some(r=>r.status==='维修中')?'维修中'
         :reports.some(r=>!['已修复','已确认报损','已损坏','已丢失'].includes(r.status))?'已报损待确认'
-        :used?.status || (item.kind==='消耗品'?'可领用':'可借');
+        :used?.status || item.status || (item.kind==='消耗品'?'可领用':'可借');
       return {...item,status};
     });
   }
@@ -404,6 +433,10 @@
         const query=new URLSearchParams(location.search);query.delete('document');query.set('create','reimburse');query.set('order',record.id);add(record,'提交报销',workspaceHref('reimbursement',query));
       }
     }
+    for(const application of pendingJoinApplications) {
+      const query=new URLSearchParams(location.search);query.delete('create');query.delete('document');
+      add({id:'JOIN-'+application.application_id,type:'join',actor:application.full_name,status:'待审批',rows:[]},'审核入社申请',workspaceHref('members',query));
+    }
     return tasks;
   }
   function overdueLoans() {
@@ -482,17 +515,16 @@
     const top=create('div','row row-cards mb-4');
     const welcome=create('div','col-12 col-lg-8');
     const welcomeCard=create('div','card card-gradient h-100'),body=create('div','card-body p-4');
-    const layout=create('div','row align-items-center g-4'),intro=create('div','col-sm-7');
-    intro.append(create('h2','h1 mb-3','欢迎回来，'+actor));
+    const layout=create('div','row align-items-center g-4'),intro=create('div','col-12');
+    intro.append(create('h2','h1 mb-3','今天你要和我们一起创造什么？'));
     const identity=create('div','d-flex align-items-center flex-wrap gap-2 mb-4');
     identity.append(create('span','text-secondary',club),create('span','badge bg-blue-lt',({member:'普通成员',leader:'社长',inventory:'物资负责人',finance:'财务负责人'}[role])));intro.append(identity);
     const browse=create('a','btn btn-primary','查看物品目录');browse.href=workspaceHref('assets');intro.append(browse);
-    const illustration=create('div','col-sm-5 d-none d-sm-block text-center');
-    const image=create('img','img-fluid');image.src=new URL('good-info.png',assetRoot);image.width=240;image.alt='';illustration.append(image);
-    layout.append(intro,illustration);body.append(layout);welcomeCard.append(body);welcome.append(welcomeCard);top.append(welcome);
+    layout.append(intro);body.append(layout);welcomeCard.append(body);welcome.append(welcomeCard);top.append(welcome);
     const quick=create('div','col-12 col-lg-4'),quickCard=create('div','card h-100'),quickHead=create('div','card-header');quickHead.append(create('h2','card-title','快捷操作'));quickCard.append(quickHead);
     const shortcuts=create('div','list-group list-group-flush');
     const shortcutsData=[[role==='leader'?'实际采购登记':'新建采购申请','purchase',role==='leader'?'purchase':'purchase-request','file','blue'],['提交报销','reimbursement','reimburse','wallet','purple'],[['leader','inventory'].includes(role)?'直接借用':'申请借用','requests','borrow','box','teal']];
+    if(role==='leader')shortcutsData.push(['快捷加成员','members','add-member','file','blue']);
     for(const [label,file,type,glyph,color] of shortcutsData) {
       const link=create('a','list-group-item list-group-item-action d-flex align-items-center gap-3 py-3');
       const query=new URLSearchParams(location.search);query.delete('document');query.set('create',type);link.href=workspaceHref(file,query);
@@ -1151,7 +1183,11 @@
     select.value=choices.some(item=>item.id===previous)?previous:'';
     const submit=select.form.querySelector('button[type="submit"]');if(submit)submit.disabled=!choices.length;
   }
-  function open(type,linked=null,source=null) {
+  async function open(type,linked=null,source=null) {
+    if (databaseInventory && ['borrow','issue','damage','repair','sale'].includes(type)) {
+      try { await loadFormStock(); }
+      catch (error) { notify(error.message || '无法读取数据库库存。'); return; }
+    }
     if (type==='repair' && (role!=='inventory' || !linked || !pendingReports().some(r=>r.id===linked.id))) return;
     if(type==='sale' && role!=='leader')return;
     const [,prefix,def] = fields[type];
@@ -1469,6 +1505,23 @@
     const opened=records.find(r=>r.id===openedId);
     if (opened && !dismissActionReview) showRecord(opened);
   });
+  async function refreshJoinApplications() {
+    if(role!=='leader' || !databaseInventory || document.hidden)return;
+    try {
+      const endpoint=new URL('../api/discovery.php',assetRoot);endpoint.searchParams.set('action','applications');endpoint.searchParams.set('club',clubId);
+      const response=await fetch(endpoint,{cache:'no-store'});const data=await response.json();if(!response.ok)return;
+      const next=data.rows.filter(r=>r.status==='pending');
+      if(JSON.stringify(next)!==JSON.stringify(pendingJoinApplications)) {
+        pendingJoinApplications=next;
+        if(page.dataset.page==='dashboard')renderRecords();
+        renderNotifications();
+      }
+    }catch(error){console.error('Join application reminders:',error);}
+  }
+  void refreshJoinApplications();
+  setInterval(()=>void refreshJoinApplications(),15000);
+  window.addEventListener('focus',()=>void refreshJoinApplications());
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshJoinApplications();});
   setInterval(()=>renderNotifications(),60000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderNotifications();});
 })();

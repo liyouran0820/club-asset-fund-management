@@ -9,7 +9,7 @@ header('X-Content-Type-Options: nosniff');header('Referrer-Policy: same-origin')
 if(str_contains($path,"\0") || str_contains($path,'\\') || in_array('..',explode('/',$path),true)){http_response_code(400);exit;}
 if($path===''){header('Location: '.app_url('/').$query);exit;}
 if($path==='/login.html'){header('Location: '.app_url('/index.html').$query);exit;}
-if(in_array($path,['/api/auth.php','/api/management.php','/club.php'],true)){require __DIR__.$path;return true;}
+if(in_array($path,['/api/auth.php','/api/management.php','/api/discovery.php','/club.php'],true)){require __DIR__.$path;return true;}
 $assetTypes=['css'=>'text/css','js'=>'text/javascript','svg'=>'image/svg+xml','png'=>'image/png','jpg'=>'image/jpeg','jpeg'=>'image/jpeg','webp'=>'image/webp','woff'=>'font/woff','woff2'=>'font/woff2','ico'=>'image/x-icon'];
 if(preg_match('#^/assets/[a-zA-Z0-9_./-]+\.([a-z0-9]+)$#',$path,$asset) && isset($assetTypes[$asset[1]])){
     $file=$root.$path;

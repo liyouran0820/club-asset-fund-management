@@ -64,7 +64,7 @@
     try{await post('logout',{});location.replace(entry);}
     catch(error){link.removeAttribute('aria-disabled');window.alert(error.message);}
   });
-  load().then(data=>{
+  load().then(async data=>{
     if(!data.user){location.replace(entry);return;}
     document.querySelectorAll('[data-system-admin]').forEach(link=>{link.hidden=!data.systemAdmin;});
     const heading=document.querySelector('[data-account-name]');if(heading)heading.textContent=data.user.full_name;
@@ -74,25 +74,35 @@
       const box=document.createElement('div');box.className='col-12';box.innerHTML='<div class="empty card"><div class="empty-icon"><svg xmlns="http://www.w3.org/2000/svg" class="icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M9 8h1m4 0h1M9 12h1m4 0h1"/></svg></div><p class="empty-title">No club memberships yet</p><p class="empty-subtitle text-secondary">Your account is ready. A club membership must be assigned before you can access club services.</p></div>';grid.append(box);return;
     }
     const roles={member:'普通成员',leader:'社长',inventory:'物资负责人',finance:'财务负责人'};
+    let profiles=new Map();
+    try {
+      const response=await fetch(new URL('api/discovery.php?action=clubs',appRoot),{cache:'no-store'});
+      if(response.ok){const catalog=await response.json();profiles=new Map(catalog.clubs.map(club=>[club.club_id,club]));}
+    } catch(error){console.warn('Club card images unavailable:',error);}
     for(const membership of data.memberships){
-      const col=document.createElement('div');col.className='col-md-6 col-xl-4';const card=document.createElement('div');card.className='card card-link card-link-pop h-100';
-      const body=document.createElement('div');body.className='card-body';const title=document.createElement('h2');title.className='card-title';title.textContent=membership.club_name;
-      const badge=document.createElement('span');badge.className='badge bg-blue-lt mb-4';badge.textContent=roles[membership.role];
-      body.append(title,badge);
+      const col=document.createElement('div');col.className='col-md-6 col-xl-4';const card=document.createElement('article');card.className='card member-club-card h-100';
+      const cover=document.createElement('img');cover.className='member-club-cover';cover.alt='';cover.loading='lazy';
+      cover.src=new URL(profiles.get(membership.club_id)?.image_path || 'assets/club-mark.svg',appRoot);
+      cover.onerror=()=>{cover.onerror=null;cover.src=new URL('assets/club-mark.svg',appRoot);};
+      const body=document.createElement('div');body.className='card-body member-club-body';const title=document.createElement('h2');title.className='member-club-title';title.textContent=membership.club_name;
+      const badge=document.createElement('span');badge.className='member-club-role';badge.textContent=roles[membership.role];
+      const top=document.createElement('div');top.className='member-club-top';top.append(badge);
+      const bottom=document.createElement('div');bottom.className='member-club-bottom';bottom.append(title);body.append(top,bottom);
       if (membership.url) {
-        const link=document.createElement('a');link.className='btn btn-primary w-100';link.textContent='进入工作台';link.href=membership.url;
-        body.append(link);
+        const link=document.createElement('a');link.className='member-club-enter';link.href=membership.url;
+        const label=document.createElement('span');label.textContent='进入工作台';const arrow=document.createElement('span');arrow.className='member-club-arrow';arrow.textContent='↗';arrow.setAttribute('aria-hidden','true');link.append(label,arrow);
+        bottom.append(link);
         if (membership.role==='leader' && membership.workspaceUrl) {
-          const workspace=document.createElement('a');workspace.className='btn btn-link w-100 mt-2';
+          const workspace=document.createElement('a');workspace.className='member-club-secondary';
           workspace.textContent='成员管理与数据库业务';
           workspace.href=membership.workspaceUrl;
-          body.append(workspace);
+          bottom.append(workspace);
         }
       } else {
         const unavailable=document.createElement('p');unavailable.className='text-secondary mb-0';
-        unavailable.textContent='此社团暂无可用工作台';body.append(unavailable);
+        unavailable.textContent='此社团暂无可用工作台';bottom.append(unavailable);
       }
-      card.append(body);col.append(card);grid.append(col);
+      card.append(cover,body);col.append(card);grid.append(col);
     }
   }).catch(error=>{const grid=document.querySelector('[data-membership-grid]');if(grid){const box=document.createElement('div');box.className='alert alert-danger';box.textContent=error.message;grid.replaceChildren(box);}});
 })();
