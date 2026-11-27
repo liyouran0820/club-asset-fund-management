@@ -89,25 +89,22 @@
       const box=document.createElement('div');box.className='col-12';box.innerHTML='<div class="empty card"><div class="empty-icon"><svg xmlns="http://www.w3.org/2000/svg" class="icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M9 8h1m4 0h1M9 12h1m4 0h1"/></svg></div><p class="empty-title">No club memberships yet</p><p class="empty-subtitle text-secondary">Your account is ready. A club membership must be assigned before you can access club services.</p></div>';grid.append(box);return;
     }
     for(const membership of visibleMemberships){
-      const col=document.createElement('div');col.className='col-md-6 col-xl-4';const card=document.createElement('article');card.className='card member-club-card h-100';
-      const cover=document.createElement('img');cover.className='member-club-cover';cover.alt='';cover.loading='lazy';
+      const col=document.createElement('div');col.className='col-md-6 col-xl-4';
+      const card=document.createElement(membership.url ? 'a' : 'article');
+      card.className='card member-club-card h-100';
+      if(membership.url) card.href=membership.url;
       const profile=profiles.get(membership.club_id);
-      cover.src=new URL(profile?.card_image_path || profile?.image_path || 'assets/club-mark.png?v=20261127-brand',appRoot);
-      cover.onerror=()=>{cover.onerror=null;cover.src=new URL('assets/club-mark.png?v=20261127-brand',appRoot);};
-      const body=document.createElement('div');body.className='card-body member-club-body';const title=document.createElement('h2');title.className='member-club-title';title.textContent=membership.club_name;
-      const badge=document.createElement('span');badge.className='member-club-role';badge.textContent=roles[membership.role];
-      const top=document.createElement('div');top.className='member-club-top';top.append(badge);
-      const bottom=document.createElement('div');bottom.className='member-club-bottom';bottom.append(title);body.append(top,bottom);
-      if (membership.url) {
-        const link=document.createElement('a');link.className='member-club-enter';link.href=membership.url;
-        const label=document.createElement('span');label.textContent='进入工作台';const arrow=document.createElement('span');arrow.className='member-club-arrow';arrow.textContent='↗';arrow.setAttribute('aria-hidden','true');link.append(label,arrow);
-        bottom.append(link);
-
-      } else {
+      const cover=window.clubFolderCover({...profile, ...membership},roles[membership.role] || membership.role);
+      if (!membership.url) {
         const unavailable=document.createElement('p');unavailable.className='text-secondary mb-0';
-        unavailable.textContent='此社团暂无可用工作台';bottom.append(unavailable);
+        unavailable.textContent='此社团暂无可用工作台';cover.append(unavailable);
       }
-      card.append(cover,body);col.append(card);grid.append(col);
+      const liner=document.createElement('div');liner.className='folder-liner';
+      liner.setAttribute('aria-hidden','true');
+      liner.append(cover.querySelector('.jacket-back'),cover.querySelector('.jacket-pages'));
+      liner.style.setProperty('--cover-ink',cover.style.getPropertyValue('--cover-ink'));
+      const flap=document.createElement('div');flap.className='folder-flap';
+      flap.append(cover);card.append(liner,flap);col.append(card);grid.append(col);
     }
   }).catch(error=>{const grid=document.querySelector('[data-membership-grid]');if(grid){const box=document.createElement('div');box.className='alert alert-danger';box.textContent=error.message;grid.replaceChildren(box);}});
 })();
