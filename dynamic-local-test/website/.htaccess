@@ -1,0 +1,6 @@
+RewriteEngine On
+
+# Serve public assets directly. Route pages and API requests through the app.
+RewriteRule ^assets/[a-zA-Z0-9_./-]+\.(css|js|svg|png|jpg|jpeg|webp|woff2?|ico)$ - [END]
+RewriteRule ^router\.php$ - [END]
+RewriteRule ^ router.php [END]

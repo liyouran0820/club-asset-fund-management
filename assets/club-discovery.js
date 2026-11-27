@@ -72,7 +72,7 @@
     clubs.forEach((club,index)=>{
      const name=en()&&club.title_en?club.title_en:club.club_name;
      const card=el('article','showcase-card');
-     const image=el('img');image.src=new URL(club.image_path||'assets/club-mark.svg',root);image.alt='';image.loading=index<5?'eager':'lazy';card.append(image);
+     const image=el('img');image.src=new URL(club.image_path||'assets/club-mark.png?v=20261127-brand',root);image.alt='';image.loading=index<5?'eager':'lazy';card.append(image);
      const toggle=button('',()=>{if(selected===index)detail(club);else{selected=index;paint();}},'showcase-toggle');toggle.setAttribute('aria-label',name+' · '+t('展开 / 查看详情','Expand / view details'));toggle.setAttribute('aria-controls','club-showcase-copy-'+index);
      const number=el('span','showcase-number',String(index+1).padStart(2,'0'));
      const rail=el('span','showcase-rail-title',name);rail.setAttribute('aria-hidden','true');
@@ -84,7 +84,7 @@
     selected=Math.min(selected,Math.max(0,cards.length-1));paint();
    }catch(e){alertAt(status,e.message);}
   }
-  function detail(club){const dialog=el('dialog','showcase-dialog');dialog.dataset.i18nIgnore='';const bar=el('div','d-flex align-items-center justify-content-between px-4 py-3');bar.append(el('h2','h3 mb-0',en()&&club.title_en?club.title_en:club.club_name),button('×',()=>dialog.close(),'btn btn-icon btn-ghost-secondary'));dialog.append(bar);const image=el('img');image.src=new URL(club.image_path||'assets/club-mark.svg',root);image.alt=club.club_name;image.onclick=()=>image.classList.toggle('expanded');dialog.append(image);const body=el('div','p-4');body.append(el('p','text-secondary',club.club_id+' · '+club.member_count+t(' 位成员',' members')),el('p','showcase-intro',en()?(club.intro_en||club.intro_zh||'Introduction coming soon.'):(club.intro_zh||'社团介绍即将更新。')));
+  function detail(club){const dialog=el('dialog','showcase-dialog');dialog.dataset.i18nIgnore='';const bar=el('div','d-flex align-items-center justify-content-between px-4 py-3');bar.append(el('h2','h3 mb-0',en()&&club.title_en?club.title_en:club.club_name),button('×',()=>dialog.close(),'btn btn-icon btn-ghost-secondary'));dialog.append(bar);const image=el('img');image.src=new URL(club.image_path||'assets/club-mark.png?v=20261127-brand',root);image.alt=club.club_name;image.onclick=()=>image.classList.toggle('expanded');dialog.append(image);const body=el('div','p-4');body.append(el('p','text-secondary',club.club_id+' · '+club.member_count+t(' 位成员',' members')),el('p','showcase-intro',en()?(club.intro_en||club.intro_zh||'Introduction coming soon.'):(club.intro_zh||'社团介绍即将更新。')));
    const feedback=el('div','alert alert-danger');feedback.hidden=true;body.append(feedback);
    if(!Number(club.joined)&&club.application_status!=='pending'){
     const form=el('form');const label=el('label','form-label',t('申请留言（可选）','Application message (optional)'));const input=el('textarea','form-control mb-3');input.maxLength=1000;input.rows=3;input.id='club-join-message';label.htmlFor=input.id;const submit=el('button','showcase-join-button w-100',t('申请加入社团','Apply to join'));submit.type='submit';const sparkle=el('span','showcase-button-spark','✦');sparkle.setAttribute('aria-hidden','true');submit.append(sparkle);form.append(label,input,submit);form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{await request('apply',{club:club.club_id,message:input.value});dialog.close();await render();}catch(e){alertAt(feedback,e.message);submit.disabled=false;}};body.append(form);

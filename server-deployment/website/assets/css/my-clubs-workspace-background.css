@@ -1,0 +1,98 @@
+/* Same background values and gradients as the merged workspace; no workspace layout styles. */
+body.my-clubs-scifi {
+  /* 流体色：透明度调高，保证一定看得见 */
+  --poster-violet: rgba(124, 92, 255, .74);
+  --poster-violet-deep: rgba(96, 56, 220, .58);
+  --poster-blue: rgba(56, 132, 255, .64);
+  --poster-blue-deep: rgba(28, 88, 220, .55);
+  --poster-teal: rgba(124, 254, 157, .74);
+  --poster-teal-deep: rgba(20, 200, 180, .62);
+  /* 弥散柔光 */
+  --poster-glow: rgba(255, 255, 255, .5);
+  /* 底色：带一点色相，避免整页发白 */
+  --poster-base: #ece7fb;
+  --poster-base-2: #e2f3f2;
+  /* 洗白层：顶部几乎不遮，越往下越实 —— 用来替代 mask 做渐隐 */
+  --poster-wash-top: rgba(250, 250, 253, .05);
+  --poster-wash-mid: rgba(250, 250, 253, .4);
+  --poster-wash-bottom: rgba(250, 250, 253, .82);
+  --poster-grid: rgba(17, 24, 39, .055);
+  --poster-grid-size: 72px;
+  position: relative;
+  isolation: isolate;
+}
+
+[data-bs-theme="dark"] body.my-clubs-scifi {
+  --poster-violet: rgba(124, 92, 255, .72);
+  --poster-violet-deep: rgba(88, 44, 210, .6);
+  --poster-blue: rgba(40, 110, 255, .67);
+  --poster-blue-deep: rgba(24, 72, 200, .58);
+  --poster-teal: rgba(124, 254, 157, .54);
+  --poster-teal-deep: rgba(20, 190, 170, .54);
+  --poster-glow: rgba(124, 254, 157, .18);
+  --poster-base: #08060f;
+  --poster-base-2: #050c13;
+  --poster-wash-top: rgba(5, 7, 14, .04);
+  --poster-wash-mid: rgba(5, 7, 14, .4);
+  --poster-wash-bottom: rgba(5, 7, 14, .86);
+  --poster-grid: rgba(255, 255, 255, .05);
+}
+
+/* 内容压在背景之上 */
+body.my-clubs-scifi > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ② 流体大形：椭圆叠椭圆 + 模糊，不做任何裁剪 */
+body.my-clubs-scifi::before {
+  content: "";
+  position: fixed;
+  inset: -12%;
+  z-index: -2;
+  pointer-events: none;
+  background-image:
+    /* 顶部柔光 */
+    radial-gradient(ellipse 56% 40% at 78% 2%, var(--poster-glow) 0%, transparent 58%),
+    /* 左上 紫 */
+    radial-gradient(ellipse 50% 46% at 12% 4%, var(--poster-violet) 0%, var(--poster-violet) 16%, transparent 60%),
+    /* 右上 青绿 */
+    radial-gradient(ellipse 42% 38% at 88% 20%, var(--poster-teal) 0%, var(--poster-teal) 14%, transparent 56%),
+    /* 左中 深紫 */
+    radial-gradient(ellipse 46% 42% at 4% 54%, var(--poster-violet-deep) 0%, var(--poster-violet-deep) 14%, transparent 58%),
+    /* 中心 蓝 */
+    radial-gradient(ellipse 50% 42% at 50% 40%, var(--poster-blue) 0%, var(--poster-blue) 14%, transparent 58%),
+    /* 左下 青绿 */
+    radial-gradient(ellipse 40% 36% at 26% 90%, var(--poster-teal-deep) 0%, var(--poster-teal-deep) 16%, transparent 58%),
+    /* 右下 深蓝 —— 补上原来空着的一个角 */
+    radial-gradient(ellipse 48% 42% at 92% 84%, var(--poster-blue-deep) 0%, var(--poster-blue-deep) 16%, transparent 60%),
+    /* 底部中 青绿 */
+    radial-gradient(ellipse 46% 40% at 62% 104%, var(--poster-teal) 0%, var(--poster-teal) 14%, transparent 60%),
+    linear-gradient(142deg, var(--poster-base) 0%, var(--poster-base-2) 100%);
+  filter: blur(40px) saturate(165%);
+}
+
+/* ③ 网格 + 竖向洗白：网格最上，洗白最下 */
+body.my-clubs-scifi::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(to right,
+      var(--poster-grid) 0 1px, transparent 1px var(--poster-grid-size)),
+    repeating-linear-gradient(to bottom,
+      var(--poster-grid) 0 1px, transparent 1px var(--poster-grid-size)),
+    linear-gradient(to bottom,
+      var(--poster-wash-top) 0%,
+      var(--poster-wash-mid) 48%,
+      var(--poster-wash-bottom) 100%);
+}
+
+
+[data-bs-theme="dark"] body.my-clubs-scifi{color:#eef3ff}
+[data-bs-theme="dark"] .my-clubs-scifi .page-title,[data-bs-theme="dark"] .my-clubs-scifi .showcase-heading h2{color:#eef3ff}
+[data-bs-theme="dark"] .my-clubs-scifi .navbar{background:rgba(8,8,10,.7)!important}
+[data-bs-theme="dark"] .my-clubs-scifi .navbar-brand,[data-bs-theme="dark"] .my-clubs-scifi [data-account-name],[data-bs-theme="dark"] .my-clubs-scifi .navbar .btn{color:#eef3ff}
+@media print{body.my-clubs-scifi::before,body.my-clubs-scifi::after{display:none}}
