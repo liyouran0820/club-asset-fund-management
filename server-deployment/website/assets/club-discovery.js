@@ -7,9 +7,9 @@
  window.clubI18n?.register({'成员管理':'Members','快捷加成员':'Quick Add Member','入社申请':'Join Application','审核入社申请':'Review Join Application'});
  async function askRejectionReason(applicant){
   return new Promise(resolve=>{
-   const dialog=el('dialog','card p-4');dialog.style.width='min(32rem, calc(100vw - 32px))';
+   const dialog=el('dialog','card p-4 rejection-dialog');dialog.style.width='min(32rem, calc(100vw - 32px))';
    const form=el('form'),title=el('h3','mb-3',t('驳回申请','Decline Application')+' · '+applicant);
-   const label=el('label','form-label',t('驳回理由（必填）','Rejection Reason (required)')),input=el('textarea','form-control mb-3');input.required=true;input.maxLength=1000;input.rows=4;label.append(input);
+   const label=el('label','form-label',t('驳回理由（必填）','Rejection Reason (required)')),input=el('textarea','form-control mb-3');input.required=true;input.maxLength=1000;input.rows=3;label.append(input);
    const controls=el('div','btn-list justify-content-end'),cancel=button(t('取消','Cancel'),()=>{resolve(null);dialog.close();},'btn btn-outline-secondary');
    const submit=el('button','btn btn-danger',t('确认驳回','Confirm Decline'));submit.type='submit';controls.append(cancel,submit);form.append(title,label,controls);dialog.append(form);document.body.append(dialog);
    form.onsubmit=event=>{event.preventDefault();input.setCustomValidity(input.value.trim()?'':t('请填写驳回理由','Enter a reason for rejection.'));if(!form.reportValidity())return;resolve(input.value.trim());dialog.close();};

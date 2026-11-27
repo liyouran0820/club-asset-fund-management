@@ -253,7 +253,9 @@ function wf_asset_suffix(int $number): string {
 }
 function wf_receive_full_order(array $r,array $ctx): array {
  wf_need($ctx['role']==='inventory');$order=wf_required(wf_text($r['order']??'',80));wf_need($order['type']==='purchase'&&$order['_clubId']===$ctx['club']);$location=wf_text(wf_row($r,'入库位置'),150);
- $remaining=[];$total=0;foreach($order['lines'] as $index=>$line){$received=(int)wf_query('SELECT COUNT(*) FROM club_inventory_units WHERE purchase_line_id=?',[$line['_lineId']])->fetchColumn();$qty=max(0,(int)$line['units']-$received);if($qty){$remaining[]=['lineIndex'=>$index,'units'=>$qty,'line'=>$line];$total+=$qty;}}
+ $selection=$r['selectedLineIndexes']??null;
+ if($selection!==null){wf_need(is_array($selection)&&count($selection)>0&&count($selection)<=count($order['lines']),'Select valid purchase lines.',422);$unique=[];foreach($selection as $index){wf_need(is_int($index)&&isset($order['lines'][$index])&&!isset($unique[$index]),'Invalid or duplicate purchase line.',422);$unique[$index]=true;}$selection=$unique;}
+ $remaining=[];$total=0;foreach($order['lines'] as $index=>$line){if($selection!==null&&!isset($selection[$index]))continue;$received=(int)wf_query('SELECT COUNT(*) FROM club_inventory_units WHERE purchase_line_id=?',[$line['_lineId']])->fetchColumn();$qty=max(0,(int)$line['units']-$received);if($selection!==null)wf_need($qty>0,'A selected purchase line has already been received.',409);if($qty){$remaining[]=['lineIndex'=>$index,'units'=>$qty,'line'=>$line];$total+=$qty;}}
  wf_need($total>0,'This purchase order has already been fully received.',409);wf_need($total<=6759999,'Asset ID capacity exceeded.',422);
  $used=array_fill_keys(wf_query('SELECT asset_id FROM club_inventory_units WHERE club_id=?',[$ctx['club']])->fetchAll(PDO::FETCH_COLUMN),true);$stock=[];$counter=1;$r['receiptLines']=[];$r['rows']=[['采购单号',$order['id']],['入库位置',$location]];
  foreach($remaining as $entry){$line=$entry['line'];$r['receiptLines'][]=['lineIndex'=>$entry['lineIndex'],'units'=>$entry['units']];$r['rows'][]=['入库明细 '.($entry['lineIndex']+1),$line['name'].' × '.$entry['units']];
