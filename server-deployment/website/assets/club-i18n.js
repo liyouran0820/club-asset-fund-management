@@ -75,6 +75,7 @@
   "入库成功，已分别生成 ": "Stock received. Separate receipts created: ",
   "归还并报损": "Return and Report Damage"
 });
+  Object.assign(words,{'全选待入库明细':'Select All Outstanding Items','请至少勾选一条入库明细。':'Select at least one item to receive.','所选明细已更新，请返回重新选择。':'The selected items have changed. Go back and select them again.'});
   let language='en';let entries=[],tokens;
   const originals=new WeakMap(),rendered=new WeakMap(),attrOriginals=new WeakMap(),attrRendered=new WeakMap();
   const rebuild=()=>{entries=Object.entries(words).sort((a,b)=>b[0].length-a[0].length);tokens=new RegExp(entries.map(([key])=>key.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');};rebuild();

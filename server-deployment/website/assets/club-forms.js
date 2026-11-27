@@ -1340,15 +1340,17 @@
     const editor=create('article','card card-lg mb-4');editor.id='club-record-form';
     const header=create('div','card-header');header.append(create('h2','card-title','新建入库'));editor.append(header);
     const form=create('form'),body=create('div','card-body p-4');form.append(body);editor.append(form);
-    body.append(create('p','text-secondary','勾选需要入库的采购单。每个采购单按剩余明细整单入库，并分别生成一张入库单。'));
+
     const choices=orders('receipt'),checks=[];
-    const allLabel=create('label','form-check mb-3'),all=create('input','form-check-input');all.type='checkbox';allLabel.append(all,create('span','form-check-label','全选待入库采购单'));body.append(allLabel);
+    const allLabel=create('label','form-check mb-3'),all=create('input','form-check-input');all.type='checkbox';allLabel.append(all,create('span','form-check-label','全选待入库明细'));body.append(allLabel);
     const refresh=()=>{const n=checks.filter(c=>c.input.checked).length;all.checked=checks.length>0&&n===checks.length;all.indeterminate=n>0&&n<checks.length;};
     for(const order of choices){
-      const label=create('label','form-check border rounded p-3 ps-5 mb-2'),input=create('input','form-check-input');input.type='checkbox';input.value=order.id;
-      const content=create('span','form-check-label d-block');content.append(create('strong','d-block',order.id+' · '+order.actor));
-      content.append(create('span','text-secondary small',order.lines.map((line,index)=>({line,count:Math.max(0,line.units-receivedUnits(order.id,index))})).filter(x=>x.count).map(x=>x.line.name+' × '+x.count).join('；')));
-      label.append(input,content);body.append(label);checks.push({input,order});input.addEventListener('change',refresh);
+      const section=create('section','border rounded p-3 mb-3');section.append(create('h3','h4 mb-3',order.id+' · '+order.actor));
+      order.lines.forEach((line,index)=>{const remaining=Math.max(0,line.units-receivedUnits(order.id,index));if(!remaining)return;
+        const label=create('label','form-check border rounded p-3 ps-5 mb-2'),input=create('input','form-check-input');input.type='checkbox';input.value=order.id+':'+index;
+        const content=create('span','form-check-label d-block');content.append(create('strong','d-block',line.name),create('span','text-secondary small',line.kind+' · × '+remaining));
+        label.append(input,content);section.append(label);checks.push({input,order,lineIndex:index,remaining});input.addEventListener('change',refresh);
+      });body.append(section);
     }
     all.addEventListener('change',()=>{for(const c of checks)c.input.checked=all.checked;refresh();});
     const requested=new URLSearchParams(location.search).get('order');for(const c of checks)c.input.checked=c.order.id===requested;refresh();
@@ -1357,8 +1359,8 @@
     const footer=create('div','card-footer btn-list justify-content-end'),cancel=action('取消','btn btn-outline-secondary'),submit=action('核对入库单','btn btn-primary');submit.type='submit';submit.disabled=!choices.length;
     cancel.addEventListener('click',()=>displayCard());footer.append(cancel,submit);form.append(footer);
     form.addEventListener('submit',event=>{
-      event.preventDefault();const selected=checks.filter(c=>c.input.checked).map(c=>c.order.id);message.textContent='';
-      if(!selected.length){message.textContent='请至少勾选一个采购单。';return;}
+      event.preventDefault();const selectedChecks=checks.filter(c=>c.input.checked),selected=[...new Set(selectedChecks.map(c=>c.order.id))];message.textContent='';
+      if(!selected.length){message.textContent='请至少勾选一条入库明细。';return;}
       if(selected.length>50){message.textContent='每次最多入库 50 个采购单。';return;}
       if(!locationInput.value.trim()){message.textContent='请填写入库位置。';locationInput.focus();return;}
       const location=locationInput.value.trim();
@@ -1366,12 +1368,12 @@
         const ids=new Set([...inventory().map(i=>i.id),...records.flatMap(r=>(r.stock||[]).map(i=>i.id))]);let sequence=1,stamp=Date.now();
         return selected.map(orderId=>{
           const order=orders('receipt').find(r=>r.id===orderId);if(!order)throw Error('采购单 '+orderId+' 已入库或已更新，请重新选择。');
-          const receiptLines=[],stock=[],rows=[['采购单号',orderId],['入库位置',location]];let units=0;
-          order.lines.forEach((line,index)=>{const count=Math.max(0,line.units-receivedUnits(orderId,index));if(!count)return;units+=count;receiptLines.push({lineIndex:index,units:count});rows.push(['入库明细 '+(index+1),line.name+' × '+count]);
+          const chosen=selectedChecks.filter(c=>c.order.id===orderId),selectedLineIndexes=chosen.map(c=>c.lineIndex);const receiptLines=[],stock=[],rows=[['采购单号',orderId],['入库位置',location]];let units=0;
+          order.lines.forEach((line,index)=>{if(!selectedLineIndexes.includes(index))return;const count=Math.max(0,line.units-receivedUnits(orderId,index));if(!count||count!==chosen.find(c=>c.lineIndex===index).remaining)throw Error('所选明细已更新，请返回重新选择。');units+=count;receiptLines.push({lineIndex:index,units:count});rows.push(['入库明细 '+(index+1),line.name+' × '+count]);
             for(let i=0;i<count;i++){let id;do{id=clubId+assetSuffix(sequence++);}while(ids.has(id));ids.add(id);stock.push({id,club,name:line.name,kind:line.kind,location,lineIndex:index});}
           });
           let id;do{id='IN-'+(stamp++).toString(36).toUpperCase();}while(records.some(r=>r.id===id));
-          return{id,type:'receipt',actor,actorId,club,order:orderId,fullOrder:true,receiptLines,lines:receiptLines,units,stock,rows,status:'已登记',date:new Date().toLocaleString('zh-CN')};
+          return{id,type:'receipt',actor,actorId,club,order:orderId,fullOrder:true,selectedLineIndexes,receiptLines,lines:receiptLines,units,stock,rows,status:'已登记',date:new Date().toLocaleString('zh-CN')};
         });
       }
       const review=create('article','card card-lg mb-4');review.id='club-record-review';const reviewBody=create('div','card-body p-4');reviewBody.append(create('h2','h2','核对入库单'),create('p','text-secondary','将分别生成 '+selected.length+' 张入库单。'));
