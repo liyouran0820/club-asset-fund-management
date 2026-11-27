@@ -19,6 +19,7 @@ A management website for student clubs that handles purchases, stock receipts, b
 ## Running the site and data storage
 
 - **Online access**. Sign in with your website account. [Club Asset and Fund Management System](http://www.ustitest.com/clubasset/index.html?lang=zh)
+- **Server deployment**. Upload the files in `server-deployment/website/`. [Deployment guide](server-deployment/README.md)
 - **Local testing**. Start local MySQL, follow the setup guide to configure the database and initialize demo accounts, then start PHP from `club-management-static`. [Local setup guide](club-management-static/README.en.md) · [Local sign-in page](http://127.0.0.1:8765/)
 
 The current version uses MySQL for **registration, sign-in, club memberships, and shared workspace records**. The shared workspace supports record queries and purchase, borrowing, and consumable request submissions. Full approval, handover, repair, formatted document, and notification interactions still run in the browser demo workspace. The full project database schema contains **17 tables**. [Schema SQL](database/schema.sql) · [Database design](docs/database-schema.md)

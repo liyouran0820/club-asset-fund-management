@@ -19,6 +19,7 @@
 ## 运行与数据
 
 - **在线访问**。使用网站账号登录。[社团资产与经费管理系统](http://www.ustitest.com/clubasset/index.html?lang=zh)
+- **服务器部署**。上传 `server-deployment/website/` 中的文件。[部署说明](server-deployment/README.md)
 - **本地测试**。启动本地 MySQL，按运行说明配置数据库并初始化演示账号，从 `club-management-static` 启动 PHP 服务。[本地运行说明](club-management-static/README.md) · [本地登录页](http://127.0.0.1:8765/)
 
 当前版本的**账号注册、登录、社团成员身份和共享工作台业务记录**使用 MySQL；共享工作台支持查询记录及提交采购、借用和领用申请。完整的审批、发放、维修等交互、格式化单据和通知仍在浏览器演示工作台中。项目的完整业务库包含 **17 张表**。[建表 SQL](database/schema.sql) · [数据库设计](docs/database-schema.md)
