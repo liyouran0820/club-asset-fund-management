@@ -1,6 +1,6 @@
 # 最新交付目录（2026-11-27）
 
-根目录 HTML 和 assets 是静态作业版；README 仍保留原项目介绍。静态版说明见 codex/static-coursework-20261126 分支。
+静态作业版 HTML 和 assets 已统一收纳到 `static-coursework/`；入口为 `static-coursework/index.html`。根目录 README 保留项目介绍及各版本入口。本文维护交付目录与版本区别；目录调整时同步更新根目录中英文 README。
 
 - dynamic-local-test/：最新版完整动态网站、脱敏测试数据库快照和本地运行指南。运行方式见该目录 README。
 - server-deployment/：独立服务器部署包，不包含测试数据导入脚本，需在服务器填写 config.local.php 后使用；详见该目录 README。

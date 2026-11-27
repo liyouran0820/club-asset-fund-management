@@ -16,6 +16,16 @@ A management website for student clubs that handles purchases, stock receipts, b
 | **Damage, repair, and sales** | Report damaged or lost items, track repair outcomes, and record sales. Item status updates as each case is processed. |
 | **Documents and reminders** | View and download business documents, withdraw pending requests, and see tasks, approval results, and overdue return reminders. The interface supports Chinese and English. |
 
+## Repository layout
+
+- [`static-coursework/`](static-coursework/): standalone static pages and assets; open `static-coursework/index.html`. No database connection.
+- [`server-deployment/`](server-deployment/README.md): dynamic server edition; upload the contents of its `website/` directory.
+- [`dynamic-local-test/`](dynamic-local-test/README.md): dynamic website, local test database, and setup guide.
+- [`club-management-static/`](club-management-static/README.en.md): original website and setup instructions.
+- `database/` and `docs/`: SQL scripts, design, and testing documentation.
+
+This README maintains the project overview and directory entry points. Keep edition-specific setup in each directory's README; update this section and `docs/latest-deliverables.md` when paths change.
+
 ## Running the site and data storage
 
 - **Online access**. Sign in with your website account. [Club Asset and Fund Management System](http://www.ustitest.com/clubasset/index.html?lang=zh)
