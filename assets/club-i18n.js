@@ -42,6 +42,39 @@
     '报损记录待确认':'Your damage report is awaiting review','报损物品已转维修':'Your reported item has been sent for repair','报损物品已修复':'Your reported item has been repaired','报损物品确认不可维修':'Your reported item cannot be repaired','物品已登记丢失':'Your item has been recorded as lost',
     '你有 ':'You have ',' 条待办事项':' to-do items','逾期未归还':'Overdue Returns','单据状态消息':'Document Updates','有新提醒':'New notifications','借用人':'Borrower'
   };
+  Object.assign(words,{
+  "跨社团借领": "Cross-club Borrowing and Supplies",
+  "报废档案": "Written-off Assets",
+  "售价（元）": "Sale Price (CNY)",
+  "驳回报销": "Reject Reimbursement",
+  "驳回理由": "Rejection Reason",
+  "添加发票": "Add Invoice",
+  "发票明细": "Invoice Details",
+  "开票日期": "Invoice Date",
+  "发票金额": "Invoice Amount",
+  "删除此发票": "Remove Invoice",
+  "核对报销单": "Review Reimbursement",
+  "保留原图片，也可选择新图片替换。": "Keep the original image or select a replacement.",
+  "原发票图片": "Original Invoice Image",
+  "该历史附件无法预览": "This historical attachment cannot be previewed.",
+  "每张发票都需要对应图片。": "Each invoice requires a matching image.",
+  "同一报销单不能重复填写相同发票号码。": "Invoice numbers must be unique within a reimbursement.",
+  "发票合计金额不能超过采购单总额。": "The invoice total must not exceed the purchase order total.",
+  "申请金额按发票明细自动合计，不能超过采购单总额。每张发票填写真实号码、开票日期和金额，并上传对应图片。最多 10 张，每张图片不超过 1 MB，总计不超过 8 MB。": "The claim is calculated from invoice amounts and must not exceed the purchase order total. Enter each invoice number, date and amount, and attach its image. Up to 10 invoices; 1 MB per image and 8 MB in total.",
+  "本社物资免审批；跨社团物资由所属社团社长审批后发放。": "Requests for your own club bypass approval. Cross-club requests require approval by the owning club president before handover.",
+  "全选待入库采购单": "Select All Purchase Orders Awaiting Receipt",
+  "核对入库单": "Review Stock Receipts",
+  "勾选需要入库的采购单。每个采购单按剩余明细整单入库，并分别生成一张入库单。": "Select purchase orders to receive. Each order receives all outstanding items and generates a separate stock receipt.",
+  "请至少勾选一个采购单。": "Select at least one purchase order.",
+  "每次最多入库 50 个采购单。": "Receive up to 50 purchase orders at a time.",
+  "请填写入库位置。": "Enter a storage location.",
+  "将分别生成 ": "Separate receipts to create: ",
+  " 张入库单。": " stock receipts.",
+  "确认入库（": "Confirm Receipt (",
+  " 张）": " orders)",
+  "入库成功，已分别生成 ": "Stock received. Separate receipts created: ",
+  "归还并报损": "Return and Report Damage"
+});
   let language='en';let entries=[],tokens;
   const originals=new WeakMap(),rendered=new WeakMap(),attrOriginals=new WeakMap(),attrRendered=new WeakMap();
   const rebuild=()=>{entries=Object.entries(words).sort((a,b)=>b[0].length-a[0].length);tokens=new RegExp(entries.map(([key])=>key.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');};rebuild();
