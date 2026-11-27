@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><link rel="icon" type="image/png" href="assets/club-mark.png?v=20261127-brand">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>系统管理 · 社团资产与经费</title>
+  <link rel="stylesheet" href="assets/css/tabler.min.css">
+  <script defer src="assets/club-i18n.js?v=20261120-admin"></script>
+  <script defer src="assets/club-auth.js?v=20261125-two-cover-types"></script>
+  <script defer src="assets/club-management.js?v=20261120-admin"></script>
+<link rel="stylesheet" href="assets/css/club-discovery.css?v=20261125-cartoon-buttons"><script defer src="assets/club-discovery.js?v=20261126-rejection-notes"></script><link rel="stylesheet" href="assets/css/site-muted.css?v=20261127-r2"></head>
+<body class="site-muted">
+  <div class="page">
+    <header class="navbar navbar-expand-md" data-bs-theme="dark">
+      <div class="container-xl">
+        <a class="navbar-brand" href="admin.html"><img src="assets/club-mark.png?v=20261127-brand" width="36" height="36" class="me-2" alt="" aria-hidden="true"><span>社团资产与经费</span></a>
+        <div class="navbar-nav flex-row align-items-center gap-3 ms-auto">
+          <span data-account-name></span>
+          <a class="btn btn-outline-secondary btn-sm" href="my-clubs.html">我的社团</a>
+          <a class="btn btn-outline-secondary btn-sm" href="index.html" data-logout>退出登录</a>
+        </div>
+      </div>
+    </header>
+    <main class="page-body" data-management="admin">
+      <div class="container-xl">
+        <div class="page-header mb-4"><h1 class="page-title">系统管理</h1></div>
+        <nav class="nav nav-tabs mb-4" aria-label="系统管理栏目">
+          <a class="nav-link" href="admin.html?section=members" data-join-nav>成员管理 <span class="badge bg-red-lt ms-2" data-join-count hidden></span></a>
+          <button type="button" class="nav-link active" data-admin-tab="clubs">社团与成员</button>
+          <button type="button" class="nav-link" data-admin-tab="users">用户账号</button>
+          <button type="button" class="nav-link" data-admin-tab="records">业务记录</button>
+        </nav>
+        <p class="alert alert-danger" role="alert" data-management-error hidden></p>
+        <div data-management-content></div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

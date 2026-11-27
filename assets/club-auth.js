@@ -92,8 +92,8 @@
       const col=document.createElement('div');col.className='col-md-6 col-xl-4';const card=document.createElement('article');card.className='card member-club-card h-100';
       const cover=document.createElement('img');cover.className='member-club-cover';cover.alt='';cover.loading='lazy';
       const profile=profiles.get(membership.club_id);
-      cover.src=new URL(profile?.card_image_path || profile?.image_path || 'assets/club-mark.svg',appRoot);
-      cover.onerror=()=>{cover.onerror=null;cover.src=new URL('assets/club-mark.svg',appRoot);};
+      cover.src=new URL(profile?.card_image_path || profile?.image_path || 'assets/club-mark.png?v=20261127-brand',appRoot);
+      cover.onerror=()=>{cover.onerror=null;cover.src=new URL('assets/club-mark.png?v=20261127-brand',appRoot);};
       const body=document.createElement('div');body.className='card-body member-club-body';const title=document.createElement('h2');title.className='member-club-title';title.textContent=membership.club_name;
       const badge=document.createElement('span');badge.className='member-club-role';badge.textContent=roles[membership.role];
       const top=document.createElement('div');top.className='member-club-top';top.append(badge);

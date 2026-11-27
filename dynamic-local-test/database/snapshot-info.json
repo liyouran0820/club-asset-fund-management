@@ -1,0 +1,36 @@
+{
+    "exported_on": "2026-11-26",
+    "source_database": "club_frontend_test_20261123",
+    "import_database": "club_partner_test_20261126",
+    "table_count": 20,
+    "club_count": 50,
+    "row_counts": {
+        "club_business_documents": 24,
+        "club_fund_transactions": 16,
+        "club_inventory_units": 221,
+        "club_join_applications": 4,
+        "club_notification_states": 8,
+        "club_purchase_requests": 14,
+        "club_system_administrators": 1,
+        "inventory_borrowing_and_issuance_request_items": 37,
+        "inventory_borrowing_and_issuance_requests": 31,
+        "inventory_damage_and_loss_reports": 13,
+        "inventory_item_types": 43,
+        "inventory_repair_work_orders": 10,
+        "inventory_unit_sale_records": 3,
+        "purchase_order_items": 15,
+        "purchase_orders": 11,
+        "purchase_reimbursement_requests": 7,
+        "reimbursement_invoices": 8,
+        "student_club_memberships": 215,
+        "student_clubs": 52,
+        "student_user_accounts": 10
+    },
+    "redactions": [
+        "Additional personal accounts replaced",
+        "All test passwords reset to 11111111",
+        "Original invoice images replaced by demo PNGs",
+        "Invoice numbers replaced by DEMO identifiers"
+    ],
+    "schema_matches_source": true
+}
