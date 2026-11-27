@@ -284,6 +284,7 @@
     heading.focus({preventScroll:true});
     card.scrollIntoView({block:'start'});
   }
+  function assetSuffix(number){if(!Number.isSafeInteger(number)||number<1||number>6759999)throw Error('资产编号容量不足。');const letters=Math.floor(number/10000);return String.fromCharCode(65+Math.floor(letters/26),65+letters%26)+String(number%10000).padStart(4,'0');}
   function receivedUnits(order,index){return records.filter(r=>r.type==='receipt'&&r.order===order).reduce((sum,r)=>sum+(r.fullOrder?(r.receiptLines||[]).filter(line=>line.lineIndex===index).reduce((n,line)=>n+line.units,0):(r.lineIndex===index?r.units:0)),0);}
   function orders(type) {
     return records.filter(r => r.type === 'purchase')
@@ -946,7 +947,7 @@
       if (record.document==='execution' && role==='inventory' && lender===club && status==='待发放') next.push(['确认发放',record.type==='issue'?'已领用':'已发放']);
       if (record.document==='execution' && record.type==='borrow' && ownsRecord(record) && ['已发放','已报损待确认'].includes(status) && !record.returnedAtIso) {
         next.push(record.direct?['直接归还','已归还']:['申请归还','待归还验收']);
-        if (record.direct) next.push(['归还并报损','已归还 · 损坏'],['登记丢失','丢失']);
+
       }
       if (record.document==='execution' && !record.direct && record.type==='borrow' && role==='inventory' && lender===club &&
           status==='待归还验收') {
@@ -1367,7 +1368,7 @@
           const order=orders('receipt').find(r=>r.id===orderId);if(!order)throw Error('采购单 '+orderId+' 已入库或已更新，请重新选择。');
           const receiptLines=[],stock=[],rows=[['采购单号',orderId],['入库位置',location]];let units=0;
           order.lines.forEach((line,index)=>{const count=Math.max(0,line.units-receivedUnits(orderId,index));if(!count)return;units+=count;receiptLines.push({lineIndex:index,units:count});rows.push(['入库明细 '+(index+1),line.name+' × '+count]);
-            for(let i=0;i<count;i++){let id;do{if(sequence>9999)throw Error('资产编号容量不足。');id=clubId+'AA'+String(sequence++).padStart(4,'0');}while(ids.has(id));ids.add(id);stock.push({id,club,name:line.name,kind:line.kind,location,lineIndex:index});}
+            for(let i=0;i<count;i++){let id;do{id=clubId+assetSuffix(sequence++);}while(ids.has(id));ids.add(id);stock.push({id,club,name:line.name,kind:line.kind,location,lineIndex:index});}
           });
           let id;do{id='IN-'+(stamp++).toString(36).toUpperCase();}while(records.some(r=>r.id===id));
           return{id,type:'receipt',actor,actorId,club,order:orderId,fullOrder:true,receiptLines,lines:receiptLines,units,stock,rows,status:'已登记',date:new Date().toLocaleString('zh-CN')};
@@ -1566,7 +1567,7 @@
             const count=Math.max(0,line.units-receivedUnits(order,index));if(!count)return;
             units+=count;lines.push({lineIndex:index,units:count});rows.push(['入库明细 '+(index+1),line.name+' × '+count]);
             if(allocateStock)for(let i=0;i<count;i++){
-              let id;do{if(sequence>9999)throw Error('资产编号容量不足。');id=clubId+'AA'+String(sequence++).padStart(4,'0');}while(ids.has(id));ids.add(id);
+              let id;do{id=clubId+assetSuffix(sequence++);}while(ids.has(id));ids.add(id);
               stock.push({id,club,name:line.name,kind:line.kind,location:values.get('入库位置'),lineIndex:index});
             }
           });if(!units)throw Error('该订单已全部入库。');
