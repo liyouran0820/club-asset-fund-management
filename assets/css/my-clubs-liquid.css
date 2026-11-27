@@ -1,0 +1,41 @@
+/* My Clubs: pale sky blue, warm ivory and restrained glass highlights. */
+body.my-clubs-scifi{isolation:isolate;background:#f3f7fc;color:#26384c;min-height:100vh;--tblr-body-color:#26384c;--tblr-secondary:#65758b;--tblr-border-color:rgba(92,124,156,.15)}
+body.my-clubs-scifi::before{content:'';position:fixed;inset:0;z-index:-1;background:radial-gradient(ellipse at 12% 5%,rgba(182,216,248,.65),transparent 54%),radial-gradient(ellipse at 92% 40%,rgba(255,235,171,.46),transparent 46%),radial-gradient(ellipse at 45% 100%,rgba(208,230,249,.55),transparent 58%),linear-gradient(145deg,#f5f9ff,#f9faf7);pointer-events:none}
+.my-clubs-scifi>.page,.my-clubs-scifi .page-wrapper{background:transparent}
+.my-clubs-scifi .navbar{background:rgba(255,255,255,.65)!important;border-bottom:1px solid rgba(119,148,177,.13);backdrop-filter:blur(24px) saturate(115%);-webkit-backdrop-filter:blur(24px) saturate(115%);box-shadow:none}
+.my-clubs-scifi .navbar-brand{color:#273b52}.my-clubs-scifi [data-account-name]{color:#526780}
+.my-clubs-scifi .page-header{margin-top:1.25rem}.my-clubs-scifi .page-title{color:#293e56;font-weight:600;letter-spacing:-.035em;font-size:2rem;text-shadow:none}
+.my-clubs-scifi .text-secondary{color:#667991!important}
+.my-clubs-scifi .navbar .btn-outline-secondary{border-color:rgba(104,133,163,.25);color:#405a73;background:rgba(255,255,255,.42);border-radius:18px}
+.my-clubs-scifi .navbar .btn-outline-secondary:hover{background:#fff6d7;border-color:#dfce93;color:#4f503e}
+.my-clubs-scifi .member-club-card{--pointer-x:50%;--pointer-y:50%;--tilt-x:0deg;--tilt-y:0deg;background:rgba(255,255,255,.58);border:1px solid rgba(255,255,255,.9);box-shadow:inset 0 1px 0 #fff,0 8px 28px -16px rgba(70,105,140,.23);backdrop-filter:blur(22px) saturate(115%);-webkit-backdrop-filter:blur(22px) saturate(115%);transition:transform .35s cubic-bezier(.2,.7,.2,1),box-shadow .35s,border-color .35s}
+.my-clubs-scifi .member-club-cover{opacity:.24;filter:saturate(.6);mix-blend-mode:normal}
+.my-clubs-scifi .member-club-card::before{background:linear-gradient(165deg,rgba(232,242,253,.28),rgba(247,251,255,.64) 45%,rgba(255,255,255,.98) 100%)}
+.my-clubs-scifi .member-club-card::after{content:'';position:absolute;inset:0;border-radius:inherit;z-index:1;pointer-events:none;background:radial-gradient(440px circle at var(--pointer-x) var(--pointer-y),rgba(255,249,221,.64),rgba(208,231,255,.17) 40%,transparent 72%);opacity:0;transition:opacity .35s;box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
+.my-clubs-scifi .member-club-body{position:relative;z-index:2;color:#2b415b}
+.my-clubs-scifi .member-club-title{color:#263e59;text-shadow:none}
+.my-clubs-scifi .member-club-role{background:rgba(255,247,216,.86);border-color:rgba(229,210,143,.48);color:#75613a;box-shadow:inset 0 1px 0 rgba(255,255,255,.65)}
+.my-clubs-scifi .member-club-card:hover,.my-clubs-scifi .member-club-card:focus-within{transform:perspective(900px) translateY(-7px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));border-color:rgba(255,255,255,1);box-shadow:inset 0 1px 0 #fff,0 22px 40px -20px rgba(79,116,153,.3),0 0 24px -18px rgba(225,193,103,.35)}
+.my-clubs-scifi .member-club-card:hover::after,.my-clubs-scifi .member-club-card:focus-within::after{opacity:1}
+.my-clubs-scifi .member-club-card:hover .member-club-cover{opacity:.32;filter:saturate(.75);transform:scale(1.045)}
+.my-clubs-scifi .member-club-enter{color:#315978;border-top-color:rgba(105,141,177,.21)}
+.my-clubs-scifi .member-club-enter:hover,.my-clubs-scifi .member-club-enter:focus-visible{color:#254964}
+.my-clubs-scifi .member-club-arrow{border-color:rgba(129,163,193,.4);color:#4c7596;background:rgba(235,245,255,.62)}
+.my-clubs-scifi .member-club-card:hover .member-club-arrow,.my-clubs-scifi .member-club-card:focus-within .member-club-arrow{background:#fbedbc;border-color:#dfcd90;color:#645638;box-shadow:0 3px 14px rgba(204,184,118,.14)}
+.my-clubs-scifi .member-club-secondary{color:#687d91}.my-clubs-scifi .member-club-secondary:hover{color:#345d7c}
+.my-clubs-scifi .member-club-enter:focus-visible,.my-clubs-scifi .member-club-secondary:focus-visible{outline-color:#6a9cc4}
+.my-clubs-scifi .showcase-section{border-top-color:rgba(110,143,174,.17)}
+.my-clubs-scifi .showcase-heading h2{color:#2e455d}
+.my-clubs-scifi .showcase-card{outline:1px solid rgba(255,255,255,.45);outline-offset:-1px}
+.my-clubs-scifi .showcase-dialog{background:rgba(250,253,255,.98);color:#293e54;border-color:rgba(255,255,255,.85);box-shadow:0 28px 100px rgba(45,72,101,.22)}
+.my-clubs-scifi .showcase-dialog .form-control{background:rgba(255,255,255,.9);border-color:#cedde9;color:#293e54}
+.my-clubs-scifi .showcase-dialog .btn-ghost-secondary{color:#5e7590}
+.my-clubs-scifi .empty.card{background:rgba(255,255,255,.6);border-color:rgba(255,255,255,.9);backdrop-filter:blur(18px);color:#334e68}
+@media(hover:none){.my-clubs-scifi .member-club-card:hover{transform:none}.my-clubs-scifi .member-club-card{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}}
+@media(prefers-reduced-motion:reduce){.my-clubs-scifi .member-club-card,.my-clubs-scifi .member-club-card::after,.my-clubs-scifi .member-club-cover{transition:none!important}.my-clubs-scifi .member-club-card:hover,.my-clubs-scifi .member-club-card:focus-within{transform:none}.my-clubs-scifi .member-club-card:hover .member-club-cover{transform:none}}
+
+/* Full-width workspace action, replacing the small circular treatment. */
+.my-clubs-scifi .member-club-enter{min-height:54px;width:100%;padding:12px 18px;margin-top:4px;gap:16px;border:1px solid rgba(132,168,204,.48);border-radius:14px;background:rgba(235,245,255,.9);color:#2d5679;font-size:.96rem;font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 3px 10px rgba(66,100,138,.05);transition:background .25s,border-color .25s,box-shadow .25s}
+.my-clubs-scifi .member-club-enter:hover,.my-clubs-scifi .member-club-enter:focus-visible{background:#dfeeff;border-color:#91b4d8;color:#244c70;box-shadow:0 5px 16px rgba(66,105,145,.12)}
+.my-clubs-scifi .member-club-arrow{width:24px;height:24px;flex:0 0 24px;border:0;border-radius:0;background:transparent;font-size:1.4rem;color:inherit;box-shadow:none}
+.my-clubs-scifi .member-club-card:hover .member-club-arrow,.my-clubs-scifi .member-club-card:focus-within .member-club-arrow{background:transparent;border:0;color:inherit;box-shadow:none;transform:translate(2px,-2px)}
