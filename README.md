@@ -16,6 +16,16 @@
 | **报损、维修与出售** | 登记损坏或丢失，跟进维修结果，记录物品出售。物品状态随处理进度更新。 |
 | **单据与提醒** | 在线查看和下载业务单据，撤回待审批申请，查看待办、审批结果和逾期归还提醒。界面支持中英文切换。 |
 
+## 仓库目录
+
+- [`static-coursework/`](static-coursework/)：纯静态网页与全部资源，入口为 `static-coursework/index.html`，不连接数据库。
+- [`server-deployment/`](server-deployment/README.md)：连接服务器数据库的动态部署版，上传其中的 `website/` 内容。
+- [`dynamic-local-test/`](dynamic-local-test/README.md)：动态网站、本地测试数据库与运行指南。
+- [`club-management-static/`](club-management-static/README.md)：原项目网站及运行说明。
+- `database/`、`docs/`：数据库脚本、设计与测试文档。
+
+本说明维护项目概览和目录入口；各版本的运行与部署步骤在对应目录 README 中维护，目录变更时同步更新此处及 `docs/latest-deliverables.md`。
+
 ## 运行与数据
 
 - **在线访问**。使用网站账号登录。[社团资产与经费管理系统](http://www.ustitest.com/clubasset/index.html?lang=zh)
