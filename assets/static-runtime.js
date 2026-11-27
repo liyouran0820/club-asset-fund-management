@@ -6,6 +6,7 @@ let role=meta||params.get('role')||read('role','member');if(!data.sessions[role]
 const root=new URL('../',document.currentScript.src),club=params.get('club')||'QA0000';
 const name=id=>data.clubs.find(c=>c.club_id===id)?.club_name||id;
 const pageUrl=(section,r=role,c=club)=>r+'-'+section+'.html?club='+encodeURIComponent(c);
+if(location.pathname.endsWith('/workspace.html'))location.replace(new URL(pageUrl('dashboard'),root).href);
 function session(){const s=structuredClone(data.sessions[role]);s.csrf='static-demo';s.memberships=s.memberships.map(m=>({...m,url:pageUrl('dashboard',m.role,m.club_id),workspaceUrl:pageUrl('members','leader',m.club_id)}));return s;}
 const actor=()=>session().user;
 const row=(r,k)=>r.rows?.find(x=>x[0]===k)?.[1];
@@ -45,11 +46,12 @@ if(action==='applications')return response({rows:joins.filter(j=>!url.searchPara
 if(action==='roster')return response({rows:Object.entries(data.sessions).map(([r,s])=>({...s.user,role:r,joined_on:'2026-11-01'}))});if(body)return response({ok:true});
 return response({clubs:data.clubs.map(c=>{const p=data.profiles.find(x=>x.id===c.club_id),m=session().memberships.some(m=>m.club_id===c.club_id),j=joins.find(j=>j.club_id===c.club_id);return{...c,...p,showcase:true,joined:m,member_count:4,application_status:j?.status,application_review_note:j?.review_note,title_en:p?.en,intro_zh:p?.zh,intro_en:p?.intro}})});}
 if(path.endsWith('management.php')){
+if(action==='workspace')return response({club:{club_id:club,club_name:name(club)},membership:session().memberships.find(m=>m.club_id===club)||{club_id:club,role},datasets:[],canManage:false,canSubmit:false});
 if(action==='inventory'){const rows=inventory(url.searchParams);if(url.searchParams.get('summary'))return response({availability:{available:rows.filter(a=>a.status==='available').length,available_for_issue:rows.filter(a=>a.status==='available_for_issue').length}});const offset=Number(url.searchParams.get('offset')||0);return response({rows:rows.slice(offset,offset+25),more:rows.length>offset+25})}
 if(action==='overview')return response({clubs:data.clubs.map(c=>({...c,member_count:4})),datasets:[]});if(action==='users'||action==='roster')return response({rows:Object.values(data.sessions).map(s=>s.user),more:false});return response({ok:true,rows:[],more:false,canManage:true,canSubmit:true,datasets:[]});}
 return response({error:'This standalone demo does not use a server.'},404);
 };
 window.STATIC_DEMO_PREPARE=()=>{const main=document.querySelector('main[data-page]');if(main){main.dataset.clubId=club;main.dataset.club=name(club)}document.querySelectorAll('a[href]').forEach(a=>{if(a.getAttribute('href').startsWith('/'))a.setAttribute('href',a.getAttribute('href').slice(1));const link=new URL(a.href,location.href);if(link.searchParams.has('club')){link.searchParams.set('club',club);a.href=link.href}});};
-document.addEventListener('click',event=>{const a=event.target.closest('a[href]');if(!a)return;const url=new URL(a.href,location.href);if(url.pathname.endsWith('club.php')){event.preventDefault();location.href=new URL(pageUrl(url.searchParams.get('page')||'dashboard',role,url.searchParams.get('club')||club),root).href}else if(url.pathname.endsWith('workspace.html')){event.preventDefault();location.href=new URL(pageUrl('members','leader'),root).href}});
+document.addEventListener('click',event=>{const a=event.target.closest('a[href]');if(!a)return;const url=new URL(a.href,location.href);if(url.pathname.endsWith('club.php')){event.preventDefault();location.href=new URL(pageUrl(url.searchParams.get('page')||'dashboard',role,url.searchParams.get('club')||club),root).href}else if(url.pathname.endsWith('workspace.html')){event.preventDefault();location.href=new URL(pageUrl('dashboard',role,url.searchParams.get('club')||club),root).href}});
 })();
 
