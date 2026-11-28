@@ -349,7 +349,7 @@ COMMIT;
 SELECT
     CASE
         WHEN @club_created_admin_id IS NOT NULL THEN 'Administrator created. Save this password now.'
-        WHEN @club_admin_password IS NULL THEN 'Use php tools/create-system-admin.php on this database version.'
+        WHEN @club_admin_password IS NULL THEN 'Use php server-deployment/tools/create-system-admin.php on this database version.'
         ELSE 'Account already exists. No password or permission was changed.'
     END AS setup_status,
     'admin' AS username,

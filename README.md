@@ -18,10 +18,7 @@
 
 ## 仓库目录
 
-- [`static-coursework/`](static-coursework/)：纯静态网页与全部资源，入口为 `static-coursework/index.html`，不连接数据库。
-- [`server-deployment/`](server-deployment/README.md)：连接服务器数据库的动态部署版，上传其中的 `website/` 内容。
-- [`dynamic-local-test/`](dynamic-local-test/README.md)：动态网站、本地测试数据库与运行指南。
-- [`club-management-static/`](club-management-static/README.md)：原项目网站及运行说明。
+- [`server-deployment/`](server-deployment/README.md) 存放网站、服务器建表 SQL 和命令行工具。部署时上传其中的 `website/` 内容。
 - `database/`、`docs/`：数据库脚本、设计与测试文档。
 
 根目录 README 提供项目概览、目录入口和服务器部署步骤。目录变更时同步更新此处及 `docs/latest-deliverables.md`。
@@ -30,9 +27,9 @@
 
 - **在线访问**。使用网站账号登录。[社团资产与经费管理系统](http://www.ustitest.com/clubasset/index.html?lang=zh)
 - **服务器部署**。上传网站并初始化 MySQL。[部署步骤](#服务器部署)
-- **本地测试**。启动本地 MySQL，按运行说明配置数据库并初始化演示账号，从 `club-management-static` 启动 PHP 服务。[本地运行说明](club-management-static/README.md) · [本地登录页](http://127.0.0.1:8765/)
+- **本地测试**。使用服务器版网站连接独立测试库。[测试数据与启动步骤](docs/test-data-guide.md#导入与启动)
 
-本地测试版的**账号注册、登录、社团成员身份和共享工作台业务记录**使用 MySQL；共享工作台支持查询记录及提交采购、借用和领用申请。完整的审批、发放、维修等交互、格式化单据和通知仍在该版本的浏览器演示工作台中。服务器版数据库包含 **17 张核心业务表**以及入社申请、单据和通知状态所需的 **3 张表**。[数据库设计](docs/database-schema.md)
+网站用 MySQL 存储账号、社团成员身份和共享业务记录。数据库包含 **17 张核心业务表**，以及入社申请、业务单据和通知状态所需的 **3 张表**。[数据库设计](server-deployment/docs/database-schema.md)
 
 ## 服务器部署
 
@@ -47,7 +44,7 @@ PHP 扩展、Web 服务器路由配置和已有数据库的升级步骤见 [服�
 
 [测试数据 SQL](database/test-data.sql) 覆盖 17 张核心业务表，新增 **229 条记录**，包括 8 个账号、3 个社团、60 件实物，以及采购、入库、报销、发票、借领、维修报损、出售和经费场景。先在新的测试库导入 `server-deployment/database/schema.sql`，再按 [测试账号、导入步骤与功能测试清单](docs/test-data-guide.md) 导入数据。所有新增测试账号密码均为 `ClubTest2026!`；管理员测试使用原有 `admin` 账号及原密码，不新增管理员。
 
-测试说明逐项对应上面的功能清单，标明共享数据库与浏览器演示的当前测试入口，以及尚未接通的操作；导入数据不会自动补齐这些接口。
+测试说明记录各角色的操作入口、可定位的业务编号和预期校验结果。
 
 ## 网页前端设计
 

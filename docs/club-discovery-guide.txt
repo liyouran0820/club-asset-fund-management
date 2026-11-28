@@ -50,32 +50,14 @@ AB0016 户外探索社；AB0017 电影社；AB0018 舞蹈社；AB0019 志愿服�
 AB0020 羽毛球社；AB0021 文学与写作社。
 现有三个社团保留，新增七个。独立本地测试库中，七个新社团的社长为林悦。
 何新 he.xin@example.test 未加入任何社团，适合手动验证申请，密码 ClubTest2026!。
-林悦 lin.yue@example.test 密码 ClubTest2026!；总管理员密码仍见项目外 accounts.txt。
+林悦 lin.yue@example.test 密码 ClubTest2026!。测试库账号和管理员初始化见 docs/test-data-guide.md。
 
-五、部署与文件清单（这项功能不是纯前端修改）
-新增：
- club-management-static/api/discovery.php
- club-management-static/assets/club-discovery.js
- club-management-static/assets/css/club-discovery.css
- club-management-static/assets/showcase/clubs.json 和10张宣传图
- database/migrations/20261124-club-discovery.sql
- database/club-join-queries.sql
- docs/club-discovery-guide.txt
-本地演示导入工具：club-management-static/tools/seed-showcase-demo.php（限制本地测试库）。
-修改：
- club-management-static/my-clubs.html
- club-management-static/admin.html
- club-management-static/workspace.html
- club-management-static/api/member-workspace.php
- club-management-static/router.php
-
-上线时：先备份，选中服务器实际项目库执行新增一张表的迁移，再部署以上代码。
-不要重新导入整个 schema.sql 或完整测试数据，也不要覆盖线上数据库配置。
-本地10个虚拟社团不是随代码自动进入线上数据库。
-若线上也需要七个新社团，由管理员按相同编号创建并指定实际社长；
-宣传 JSON 的编号必须与数据库中的社团编号一致。
-不要把测试库、密码、local-frontend-test 文件夹上传。
-风采入口需要登录，不会公开成员名单、经费和资产位置。
+五、部署
+网站功能位于 server-deployment/website/，包括 api/discovery.php、assets/club-discovery.js 和 assets/showcase/。
+新库通过 server-deployment/database/schema.sql 建立入社申请表。已有项目库的升级步骤见 server-deployment/README.md。
+测试账号与业务数据见 docs/test-data-guide.md。宣传 JSON 的编号与数据库中的社团编号对应。
+如需创建样例社团，可在测试库使用 database/seed-showcase-clubs.sql，再由管理员分配社长。
+风采入口需要登录。
 
 六、验证结果
 已通过：真实本地接口申请、重复拦截、权限隔离、两管理员并发审核、
