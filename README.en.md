@@ -19,10 +19,19 @@ A management website for student clubs that handles purchases, stock receipts, b
 ## Running the site and data storage
 
 - **Online access**. Sign in with your website account. [Club Asset and Fund Management System](http://www.ustitest.com/clubasset/index.html?lang=zh)
-- **Server deployment**. Upload the files in `server-deployment/website/`. For a new installation, run one SQL file against a fresh database to create all 20 required tables. [Deployment guide](server-deployment/README.md) · [Schema SQL](server-deployment/database/schema.sql)
+- **Server deployment**. Upload the website and set up MySQL. [Deployment steps](#server-deployment)
 - **Local testing**. Start local MySQL, follow the setup guide to configure the database and initialize demo accounts, then start PHP from `club-management-static`. [Local setup guide](club-management-static/README.en.md) · [Local sign-in page](http://127.0.0.1:8765/)
 
 The local testing version uses MySQL for **registration, sign-in, club memberships, and shared workspace records**. The shared workspace supports record queries and purchase, borrowing, and consumable request submissions. Full approval, handover, repair, formatted document, and notification interactions still run in that version's browser demo workspace. The server database has **17 core tables** and **3 additional tables** for membership applications, documents, and notification state. [Database design](docs/database-schema.md)
+
+## Server deployment
+
+1. **Upload the website.** Upload everything in `server-deployment/website/` to the server's website directory, including the hidden `.htaccess` file. If you deploy under `/clubasset/`, the sign-in page is at `/clubasset/index.html`.
+2. **Configure the MySQL connection.** Edit `api/config.php` in the deployed website directory. Enter the database host, port, database name, and MySQL credentials for the website. If PHP and MySQL run on the same server, the usual address is `127.0.0.1:3306`. Enter real credentials only in the server copy.
+3. **Import the database schema.** For a new installation, create a MySQL database such as `comp3013_project`. Select it in DBeaver and run the [schema SQL file](server-deployment/database/schema.sql) to create all **20 tables**. Save the initial administrator password if the final query returns one. For an existing database, back it up and check its schema first. If the required structure is in place, proceed to the connection check.
+4. **Verify the deployment.** Run `php server-deployment/check-server.php` from the repository root on the server. Check that it reports the correct database name and displays `Required tables present: 20`. Then open the site and verify sign-in, inventory lookup, and request workflows.
+
+See the [server deployment guide (Chinese)](server-deployment/README.md) for PHP extensions and web server routing.
 
 ## Full database test data
 

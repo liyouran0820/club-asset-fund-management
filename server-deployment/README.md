@@ -1,6 +1,6 @@
 # 社团网站：服务器部署版
 
-本目录包含动态网站、服务器数据库配置模板、完整建表 SQL 和连接检查脚本。
+本目录包含动态网站、服务器数据库配置文件、完整建表 SQL 和连接检查脚本。
 
 ## 1. 上传网站
 
@@ -10,7 +10,7 @@
 
 ## 2. 配置服务器 MySQL
 
-在服务器上把 `website/api/config.example.php` 复制为 `website/api/config.local.php`，填写实际库名和网站数据库账号密码。
+在服务器的网站目录中直接编辑 `api/config.php`，填写数据库地址、端口、库名和网站专用的 MySQL 账号密码。
 
 ```php
 <?php
@@ -27,7 +27,7 @@ return [
 - PHP 和 MySQL 分开：填写 PHP 服务器能访问的数据库内网地址和实际端口，并配置对应账号访问权限。
 - DBeaver 只是管理工具。DBeaver 的 SSH 隧道不会自动共享给 PHP；若它显示 localhost 转发端口，不能直接照搬到服务器配置。
 - 也支持 `CLUB_DB_HOST`、`CLUB_DB_PORT`、`CLUB_DB_NAME`、`CLUB_DB_USER`、`CLUB_DB_PASSWORD` 环境变量；它们优先于配置文件。PHP-FPM 的环境需在服务配置中传递并重启，单独在 SSH 终端 export 不代表 Web PHP 已获得这些变量。
-- `config.local.php` 和真实密码不得上传 GitHub。本分支不自动创建配置，也不回退到旧的 `test-db.php` 或本机测试库。
+- 真实凭据只填写在服务器上的 `api/config.php`，仓库中的文件保留占位值。旧部署的 `api/config.local.php` 在新版文件的用户名和密码均为占位值时仍可使用。
 
 ## 3. 导入或核对数据库
 
@@ -49,6 +49,6 @@ php server-deployment/check-server.php
 
 ## 5. 后续更新
 
-网站新操作将保存到配置中的服务器数据库。不同浏览器使用同一网站可共享业务数据。只同步代码不会导入本地测试数据；保留服务器的 `config.local.php`，不要用示例文件覆盖它。
+网站新操作将保存到配置中的服务器数据库。不同浏览器使用同一网站可共享业务数据。更新网站代码时，保留服务器上已经填好的 `api/config.php`。
 
 网站已有账号能否登录取决于服务器账号表中的密码哈希。没有修改服务器账号密码，本地测试账号也不会自动出现在服务器库中。
