@@ -40,11 +40,15 @@
 
 PHP 扩展、Web 服务器路由配置和已有数据库的升级步骤见 [服务器部署说明](server-deployment/README.md)。
 
-## 完整数据库测试数据
+## 服务器版测试数据
 
-[测试数据 SQL](database/test-data.sql) 覆盖 17 张核心业务表，新增 **229 条记录**，包括 8 个账号、3 个社团、60 件实物，以及采购、入库、报销、发票、借领、维修报损、出售和经费场景。先在新的测试库导入 `server-deployment/database/schema.sql`，再按 [测试账号、导入步骤与功能测试清单](docs/test-data-guide.md) 导入数据。所有新增测试账号密码均为 `ClubTest2026!`；管理员测试使用原有 `admin` 账号及原密码，不新增管理员。
+本地测试使用同一份服务器网站代码，连接独立的 MySQL 测试库。
 
-测试说明记录各角色的操作入口、可定位的业务编号和预期校验结果。
+1. 在 DBeaver 中选中新建的测试库，执行 [建表 SQL](server-deployment/database/schema.sql)，创建全部 **20 张表**。
+2. 需要样例记录时，在同一个测试库导入 [测试数据 SQL](database/test-data.sql)。这份脚本覆盖 **17 张核心业务表**，提供 **229 条记录**，包括 8 个账号、3 个社团、60 件实物和采购、借领、报销等业务场景。
+3. 在本地的 `server-deployment/website/api/config.php` 中填写测试库连接信息，启动网站并验证业务流程。[测试账号、启动命令和校验步骤](docs/test-data-guide.md)
+
+新增测试账号的密码统一为 `ClubTest2026!`。管理员测试使用测试库中已有的 `admin` 账号和密码。
 
 ## 网页前端设计
 
