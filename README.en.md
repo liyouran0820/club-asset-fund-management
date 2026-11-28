@@ -40,11 +40,15 @@ The site stores accounts, club memberships, and shared business records in MySQL
 
 See the [server deployment guide (Chinese)](server-deployment/README.md) for PHP extensions, web server routing, and upgrades of existing databases.
 
-## Full database test data
+## Server test data
 
-[Test SQL](database/test-data.sql) covers the **17 core tables**, adding **229 rows**, including 8 accounts, 3 clubs, 60 inventory units, and purchasing, receipts, reimbursements, invoice images, loans, consumables, repairs, write-offs, sales, and fund transactions. Import `server-deployment/database/schema.sql` into a fresh test database first, then follow the [accounts, import instructions, and feature checklist (Chinese)](docs/test-data-guide.md). All new fixture accounts use `ClubTest2026!`. Administrator tests reuse the existing `admin` account and its original password; no administrator is added.
+Run the server website locally against a dedicated MySQL test database.
 
-The test guide lists where to exercise each role, sample record IDs, and expected verification results.
+1. Select a fresh test database in DBeaver and run the [schema SQL file](server-deployment/database/schema.sql) to create all **20 tables**.
+2. For sample records, import the [test data SQL file](database/test-data.sql) into the same database. It covers **17 core tables** with **229 records**, including 8 accounts, 3 clubs, 60 inventory units, and sample purchasing, borrowing, and reimbursement workflows.
+3. Set the test database connection in your local `server-deployment/website/api/config.php`, then start the website and verify the workflows. [Test accounts, startup commands, and verification guide (Chinese)](docs/test-data-guide.md)
+
+All new test accounts use `ClubTest2026!`. For administrator tests, use the test database's existing `admin` account and password.
 
 ## Frontend Design
 
