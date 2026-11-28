@@ -4,7 +4,7 @@ require_once __DIR__.'/http.php';begin_api_response();
 require_once __DIR__.'/bootstrap.php';require_once __DIR__.'/workflow-store.php';require_once __DIR__.'/workflow-legacy.php';
 try{
  start_session();$user=current_user();wf_need($user!==null,'Please sign in.',401);
- wf_need(isset(database_columns()['club_business_documents'],database_columns()['club_notification_states']),'Run migration 20261126-database-workflows.sql in this database before using business documents.',503);
+ wf_need(isset(database_columns()['club_business_documents'],database_columns()['club_notification_states']),'Initialize this database with server-deployment/database/schema.sql before using business documents.',503);
  $method=$_SERVER['REQUEST_METHOD'];$action=$_GET['action']??'list';$input=[];
  if($method==='POST'){wf_need(str_starts_with($_SERVER['CONTENT_TYPE']??'','application/json'),'JSON request required.',415);wf_need(hash_equals($_SESSION['csrf'],$_SERVER['HTTP_X_CSRF_TOKEN']??''),'Refresh the page and retry.',403);$raw=file_get_contents('php://input');wf_need(strlen($raw)<=12000000,'Request exceeds upload size.',413);$input=json_decode($raw,true,512,JSON_THROW_ON_ERROR);wf_need(is_array($input),'Invalid request.',422);}
  $club=$method==='GET'?($_GET['club']??''):($input['club']??'');wf_need(is_string($club)&&(bool)preg_match('/\A[A-Z]{2}[0-9]{4}\z/',$club),'Invalid club reference.',422);$ctx=wf_context($user,$club);

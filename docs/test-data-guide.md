@@ -1,6 +1,6 @@
 # 完整数据库测试数据与账号
 
-本数据包按根目录 README 的功能清单编排，覆盖 [`database/schema.sql`](../database/schema.sql) 的 **17 张表，新增 229 条记录**；系统管理员表复用建表时生成的原有管理员。包含 8 个测试账号、3 个社团和 60 件有独立编号的实物，覆盖所有 ENUM 字段的全部取值。
+本数据包按根目录 README 的功能清单编排，覆盖 [`server-deployment/database/schema.sql`](../server-deployment/database/schema.sql) 中的 **17 张核心业务表，新增 229 条记录**。系统管理员表复用建表时生成的原有管理员。包含 8 个测试账号、3 个社团和 60 件有独立编号的实物，覆盖这 17 张表内所有 ENUM 字段的全部取值。
 
 数据是可核对的固定场景，不是随机占位数据。所有日期以**导入当天的北京时间**为基准计算：重新在新的测试库导入时，仍会有待办、未到期借用和一笔明确的逾期借用。
 
@@ -8,7 +8,7 @@
 
 ### 推荐：使用网站配置与事务导入脚本
 
-1. 在 MySQL/MariaDB 中创建一个新的测试数据库，例如 `club_full_test`。用数据库管理工具选中该库，导入 [`database/schema.sql`](../database/schema.sql)。不要使用旧的四表 `tools/local-schema.sql`。
+1. 在 MySQL/MariaDB 中创建一个新的测试数据库，例如 `club_full_test`。用数据库管理工具选中该库，导入 [`server-deployment/database/schema.sql`](../server-deployment/database/schema.sql)。
 2. 按 [网站运行说明](../club-management-static/README.md) 配置 `club-management-static/api/config.local.php`，使网站连接这个测试库。如果设置了 `CLUB_DB_*` 环境变量，环境变量会覆盖文件配置。
 3. 在项目根目录运行：
 
@@ -33,7 +33,7 @@
 也可以在 Navicat、MySQL Workbench 或 phpMyAdmin 中选中同样的新测试库，先执行 `schema.sql`，再执行 [`database/test-data.sql`](../database/test-data.sql)。命令行示例：
 
 ```sh
-mysql -u YOUR_MYSQL_USERNAME -p club_full_test < database/schema.sql
+mysql -u YOUR_MYSQL_USERNAME -p club_full_test < server-deployment/database/schema.sql
 mysql -u YOUR_MYSQL_USERNAME -p club_full_test < database/test-data.sql
 mysql -u YOUR_MYSQL_USERNAME -p club_full_test < database/test-data-checks.sql
 ```

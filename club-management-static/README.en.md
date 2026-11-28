@@ -29,7 +29,7 @@ Keep the server's `api/config.local.php` or its previously configured `test-db.p
 
 ## System Administrators and Club Members
 
-1. Select the newly created project database and import [`database/schema.sql`](../database/schema.sql). The schema creates the system administrator with the sign-in name `admin` and email address `admin@email.com`.
+1. Select the newly created project database and import [`server-deployment/database/schema.sql`](../server-deployment/database/schema.sql). The schema creates the system administrator with the sign-in name `admin` and email address `admin@email.com`.
 2. Save the `password` from the final query result. Use a method that displays query results, such as the phpMyAdmin SQL tab or the MySQL client. Rerunning the import preserves existing accounts and passwords.
 3. Sign in with `admin` and the generated password. The system administrator can create clubs and assign presidents. Presidents can add registered members by email from their club workspaces. New members can refresh My Clubs to enter the workspace.
 

@@ -1,3 +1,7 @@
+-- Complete database schema for a fresh server deployment.
+-- Create and select the target database before running this file.
+-- Includes 17 core tables and three tables for club applications, documents, and notifications.
+
 SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS student_user_accounts (
@@ -266,6 +270,56 @@ CREATE TABLE IF NOT EXISTS club_fund_transactions (
         FOREIGN KEY (maintenance_order_id) REFERENCES inventory_repair_work_orders (maintenance_order_id),
     CONSTRAINT fk_club_fund_transactions_sale
         FOREIGN KEY (sale_id) REFERENCES inventory_unit_sale_records (sale_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Club membership applications.
+CREATE TABLE IF NOT EXISTS club_join_applications (
+ application_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ user_id BIGINT UNSIGNED NOT NULL,
+ club_id CHAR(6) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ message TEXT NOT NULL,
+ status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+ applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ reviewed_by BIGINT UNSIGNED NULL,
+ reviewed_at DATETIME NULL,
+ review_note TEXT NULL,
+ UNIQUE KEY user_club (user_id,club_id),
+ KEY club_status_time (club_id,status,applied_at),
+ FOREIGN KEY (user_id) REFERENCES student_user_accounts(user_id),
+ FOREIGN KEY (club_id) REFERENCES student_clubs(club_id),
+ FOREIGN KEY (reviewed_by) REFERENCES student_user_accounts(user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Business documents and notification state.
+CREATE TABLE IF NOT EXISTS club_business_documents (
+ document_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+ club_id CHAR(6) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ owner_club_id CHAR(6) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ actor_user_id BIGINT UNSIGNED NOT NULL,
+ document_type VARCHAR(24) NOT NULL,
+ document_status VARCHAR(40) NOT NULL,
+ entity_kind VARCHAR(64) NOT NULL,
+ entity_id BIGINT UNSIGNED NOT NULL,
+ payload MEDIUMTEXT NOT NULL,
+ revision INT UNSIGNED NOT NULL DEFAULT 1,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ KEY business_club_type (club_id,document_type),
+ KEY business_owner_status (owner_club_id,document_status),
+ KEY business_entity (entity_kind,entity_id),
+ CONSTRAINT business_document_club_fk FOREIGN KEY (club_id) REFERENCES student_clubs(club_id),
+ CONSTRAINT business_document_owner_fk FOREIGN KEY (owner_club_id) REFERENCES student_clubs(club_id),
+ CONSTRAINT business_document_actor_fk FOREIGN KEY (actor_user_id) REFERENCES student_user_accounts(user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS club_notification_states (
+ user_id BIGINT UNSIGNED NOT NULL,
+ club_id CHAR(6) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ state_json MEDIUMTEXT NOT NULL,
+ updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY (user_id,club_id),
+ CONSTRAINT notification_state_user_fk FOREIGN KEY (user_id) REFERENCES student_user_accounts(user_id),
+ CONSTRAINT notification_state_club_fk FOREIGN KEY (club_id) REFERENCES student_clubs(club_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- System administrator bootstrap for the project schema.
