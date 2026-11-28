@@ -42,7 +42,7 @@ try {
     $tables = array_unique([...$matches[1], 'club_system_administrators']);
     if (count($tables) !== 17) throw new RuntimeException('The fixture must cover exactly 17 tables.');
     $columns = $pdo->query("SHOW COLUMNS FROM student_club_memberships LIKE 'member_role'")->fetch();
-    if (!$columns) throw new RuntimeException('This is the old demo schema. Create a fresh test database using database/schema.sql.');
+    if (!$columns) throw new RuntimeException('This is the old demo schema. Create a fresh test database using server-deployment/database/schema.sql.');
     $hasAdmin = $pdo->query("SELECT 1 FROM club_system_administrators a JOIN student_user_accounts u ON u.user_id=a.user_id WHERE u.email='admin@email.com'")->fetchColumn();
     if (!$hasAdmin) throw new RuntimeException('Create the original administrator first using schema.sql or php tools/create-system-admin.php.');
 

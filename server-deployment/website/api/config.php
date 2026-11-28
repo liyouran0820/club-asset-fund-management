@@ -1,6 +1,6 @@
 <?php
-// Copy to config.local.php ON THE SERVER, then fill the real MySQL credentials.
-// 127.0.0.1 refers to the PHP server itself, not the visitor's computer.
+// Set the MySQL connection details in the deployed copy of this file.
+// Keep placeholder credentials in the repository.
 return [
     'host' => '127.0.0.1',
     'port' => 3306,

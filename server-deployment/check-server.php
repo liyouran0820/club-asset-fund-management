@@ -11,4 +11,4 @@ try{
  echo 'Required tables present: 20'.PHP_EOL;
  echo 'Clubs: '.$pdo->query('SELECT COUNT(*) FROM student_clubs')->fetchColumn().PHP_EOL;
  echo 'Read-only connection check passed. No data was changed.'.PHP_EOL;
-}catch(Throwable $error){fwrite(STDERR,'Connection check failed. Verify config.local.php or CLUB_DB_* variables, MySQL service, permissions and server logs.'.PHP_EOL);exit(1);}
+}catch(Throwable $error){fwrite(STDERR,'Connection check failed. Verify api/config.php or CLUB_DB_* variables, MySQL service, permissions and server logs.'.PHP_EOL);exit(1);}

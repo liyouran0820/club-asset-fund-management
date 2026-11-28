@@ -24,18 +24,28 @@ A management website for student clubs that handles purchases, stock receipts, b
 - [`club-management-static/`](club-management-static/README.en.md): original website and setup instructions.
 - `database/` and `docs/`: SQL scripts, design, and testing documentation.
 
-This README maintains the project overview and directory entry points. Keep edition-specific setup in each directory's README; update this section and `docs/latest-deliverables.md` when paths change.
+This README provides the project overview, directory links, and server deployment steps. Update this section and `docs/latest-deliverables.md` when paths change.
 
 ## Running the site and data storage
 
 - **Online access**. Sign in with your website account. [Club Asset and Fund Management System](http://www.ustitest.com/clubasset/index.html?lang=zh)
+- **Server deployment**. Upload the website and set up MySQL. [Deployment steps](#server-deployment)
 - **Local testing**. Start local MySQL, follow the setup guide to configure the database and initialize demo accounts, then start PHP from `club-management-static`. [Local setup guide](club-management-static/README.en.md) · [Local sign-in page](http://127.0.0.1:8765/)
 
-The current version uses MySQL for **registration, sign-in, club memberships, and shared workspace records**. The shared workspace supports record queries and purchase, borrowing, and consumable request submissions. Full approval, handover, repair, formatted document, and notification interactions still run in the browser demo workspace. The full project database schema contains **17 tables**. [Schema SQL](database/schema.sql) · [Database design](docs/database-schema.md)
+The local testing version uses MySQL for **registration, sign-in, club memberships, and shared workspace records**. The shared workspace supports record queries and purchase, borrowing, and consumable request submissions. Full approval, handover, repair, formatted document, and notification interactions still run in that version's browser demo workspace. The server database has **17 core tables** and **3 additional tables** for membership applications, documents, and notification state. [Database design](docs/database-schema.md)
+
+## Server deployment
+
+1. **Upload the website.** Upload everything in `server-deployment/website/` to the server's website directory, including the hidden `.htaccess` file. If you deploy under `/clubasset/`, the sign-in page is at `/clubasset/index.html`.
+2. **Configure the MySQL connection.** Edit `api/config.php` in the deployed website directory. Enter the database host, port, database name, and MySQL credentials for the website. If PHP and MySQL run on the same server, the usual address is `127.0.0.1:3306`. Enter real credentials only in the server copy.
+3. **Import the database schema.** For a new installation, create a MySQL database such as `comp3013_project`. Select it in DBeaver and run the [schema SQL file](server-deployment/database/schema.sql) to create all **20 tables**. Save the initial administrator password if the final query returns one. For an existing database, back it up and check its schema first. If the required structure is in place, proceed to the connection check.
+4. **Verify the deployment.** Run `php server-deployment/check-server.php` from the repository root on the server. Check that it reports the correct database name and displays `Required tables present: 20`. Then open the site and verify sign-in, inventory lookup, and request workflows.
+
+See the [server deployment guide (Chinese)](server-deployment/README.md) for PHP extensions, web server routing, and upgrades of existing databases.
 
 ## Full database test data
 
-[Test SQL](database/test-data.sql) covers **all 17 tables**, adding **229 rows**, including 8 accounts, 3 clubs, 60 inventory units, and purchasing, receipts, reimbursements, invoice images, loans, consumables, repairs, write-offs, sales, and fund transactions. Import `database/schema.sql` into a fresh test database first, then follow the [accounts, import instructions, and feature checklist (Chinese)](docs/test-data-guide.md). All new fixture accounts use `ClubTest2026!`. Administrator tests reuse the existing `admin` account and its original password; no administrator is added.
+[Test SQL](database/test-data.sql) covers the **17 core tables**, adding **229 rows**, including 8 accounts, 3 clubs, 60 inventory units, and purchasing, receipts, reimbursements, invoice images, loans, consumables, repairs, write-offs, sales, and fund transactions. Import `server-deployment/database/schema.sql` into a fresh test database first, then follow the [accounts, import instructions, and feature checklist (Chinese)](docs/test-data-guide.md). All new fixture accounts use `ClubTest2026!`. Administrator tests reuse the existing `admin` account and its original password; no administrator is added.
 
 The guide maps each feature above to its current database or browser-demo test entry point and identifies operations that still need backend integration. Importing fixtures does not implement missing interfaces.
 

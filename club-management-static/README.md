@@ -31,7 +31,7 @@
 
 ## 系统管理员与社团成员
 
-1. 选中新建的项目数据库，导入 [`database/schema.sql`](../database/schema.sql)。建表时会同时创建系统管理员，登录名为 `admin`，邮箱为 `admin@email.com`。
+1. 选中新建的项目数据库，导入 [`server-deployment/database/schema.sql`](../server-deployment/database/schema.sql)。建表时会同时创建系统管理员，登录名为 `admin`，邮箱为 `admin@email.com`。
 2. 保存最后一条查询返回的 `password`。请使用能显示查询结果的执行方式，例如 phpMyAdmin 的「SQL」页或 MySQL 客户端。重复导入会保留已有账号和密码。
 3. 使用 `admin` 和生成的密码登录。系统管理员可以创建社团并指定社长。社长在本社团工作台按注册邮箱添加新人。新人刷新「我的社团」即可进入工作台。
 
@@ -43,7 +43,7 @@ SQL 随机密码功能适用于 MySQL 5.7+ 和 MariaDB 10.10+。如果较早版�
 
 打开 [`club-management-static/test-db.php`](test-db.php)，将文件顶部的 `$database`、`$username` 和 `$password` 替换为你的本地数据库名、用户名和密码。如果数据库账号没有设置密码，保留 `$password = '';`。Windows 和 macOS 都可以在 `club-management-static` 目录运行 `php test-db.php` 检查连接。
 
-**测试完整的 17 张表**：创建新的测试库，导入 [`database/schema.sql`](../database/schema.sql)，将网站数据库配置指向该库，然后在本目录执行：
+**测试 17 张核心业务表**：创建新的测试库，导入 [`server-deployment/database/schema.sql`](../server-deployment/database/schema.sql)，将网站数据库配置指向该库，然后在本目录执行：
 
 ```sh
 php tools/seed-test-data.php
