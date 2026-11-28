@@ -17,7 +17,7 @@
 return [
     'host' => '127.0.0.1',
     'port' => 3306,
-    'database' => 'comp3013_project',
+    'database' => 'clubasset_db',
     'username' => '网站专用的MySQL账号',
     'password' => '该账号的实际密码',
 ];
@@ -31,7 +31,7 @@ return [
 
 ## 3. 导入或核对数据库
 
-首次部署时，在 MySQL 创建项目数据库，例如 `comp3013_project`。用 DBeaver 等客户端选中该数据库，执行 [完整建表 SQL](database/schema.sql)。这一份文件会创建服务器版所需的 20 张表，包括新版的归还字段。若最后一条查询显示已创建管理员，保存其中的初始密码。
+首次部署时，在 MySQL 创建项目数据库，库名可自定，例如 `clubasset_db`，并将所选库名填入 `api/config.php`。用 DBeaver 等客户端选中该数据库，执行 [完整建表 SQL](database/schema.sql)。这一份文件会创建服务器版所需的 20 张表，包括新版的归还字段。若最后一条查询显示已创建管理员，保存其中的初始密码。
 
 如果数据库版本不支持 SQL 生成管理员密码，在配置好连接后，从仓库根目录运行 `php server-deployment/tools/create-system-admin.php`，保存首次运行返回的密码。
 

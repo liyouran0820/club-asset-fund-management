@@ -35,7 +35,7 @@
 
 1. **上传网站。** 将 `server-deployment/website/` 的全部内容上传到服务器的网站目录，包括隐藏文件 `.htaccess`。如果部署在 `/clubasset/`，登录入口是 `/clubasset/index.html`。
 2. **配置 MySQL 连接。** 在服务器的网站目录中直接编辑 `api/config.php`，填写数据库地址、端口、库名和网站专用的 MySQL 账号密码。PHP 和 MySQL 在同一台服务器时，通常使用 `127.0.0.1:3306`。真实账号和密码只填写在服务器上的文件中。
-3. **导入数据库。** 首次部署时，在 MySQL 创建新库，例如 `comp3013_project`。用 DBeaver 选中该库，执行一份 [建表 SQL](server-deployment/database/schema.sql)，即可创建全部 **20 张表**。如果最后一条查询返回了管理员初始密码，记得保存。使用已有项目库时，先备份并核对表结构，结构齐全时可直接检查连接。
+3. **导入数据库。** 首次部署时，在 MySQL 创建新库，库名可自定，例如 `clubasset_db`。用 DBeaver 选中该库，执行一份 [建表 SQL](server-deployment/database/schema.sql)，即可创建全部 **20 张表**。如果最后一条查询返回了管理员初始密码，记得保存。使用已有项目库时，先备份并核对表结构，结构齐全时可直接检查连接。
 4. **验证部署。** 在服务器上的仓库根目录运行 `php server-deployment/check-server.php`。确认输出的库名正确，并显示 `Required tables present: 20`。然后打开网站验证登录、库存查询和申请流程。
 
 PHP 扩展、Web 服务器路由配置和已有数据库的升级步骤见 [服务器部署说明](server-deployment/README.md)。
@@ -48,11 +48,11 @@ PHP 扩展、Web 服务器路由配置和已有数据库的升级步骤见 [服�
 
 ### 2. 创建并导入数据库
 
-打开 [phpMyAdmin](http://localhost/phpmyadmin/)，创建 `comp3013_project` 数据库。选中该库，执行 [建表 SQL](server-deployment/database/schema.sql)。**这一个文件会创建全部 20 张表。** 如果最后一条查询返回管理员初始密码，请保存。
+打开 [phpMyAdmin](http://localhost/phpmyadmin/)，创建一个数据库，库名可自定，例如 `clubasset_db`。选中该库，执行 [建表 SQL](server-deployment/database/schema.sql)。**这一个文件会创建全部 20 张表。** 如果最后一条查询返回管理员初始密码，请保存。
 
 ### 3. 配置并复制网站
 
-直接编辑 `server-deployment/website/api/config.php`，填写本机数据库的地址、端口、库名、用户名和密码。数据库与 Apache 同在本机时，通常使用 `127.0.0.1:3306`。
+直接编辑 `server-deployment/website/api/config.php`，填写上一步创建的库名，以及本机数据库的地址、端口、用户名和密码。数据库与 Apache 同在本机时，通常使用 `127.0.0.1:3306`。
 
 将 `server-deployment/website/` **里面的全部文件**复制到 XAMPP 的 `htdocs/clubasset/`，包括隐藏文件 `.htaccess`。复制后，`index.html`、`router.php` 和 `.htaccess` 应位于同一级。Apache 需启用 `mod_rewrite`，并允许该目录的 `.htaccess` 生效。[Apache 路由模块说明](https://httpd.apache.org/docs/2.4/mod/mod_rewrite.html)
 

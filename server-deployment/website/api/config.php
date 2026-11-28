@@ -4,7 +4,7 @@
 return [
     'host' => '127.0.0.1',
     'port' => 3306,
-    'database' => 'comp3013_project',
+    'database' => 'clubasset_db',
     'username' => 'CHANGE_ME',
     'password' => 'CHANGE_ME',
 ];
