@@ -21,13 +21,13 @@ A management website for student clubs that handles purchases, stock receipts, b
 - [`server-deployment/`](server-deployment/README.md) contains the website, server schema, and command-line tools. To deploy, upload the contents of its `website/` directory.
 - `database/` and `docs/`: SQL scripts, design, and testing documentation.
 
-This README provides the project overview, directory links, and server deployment steps. Update this section and `docs/latest-deliverables.md` when paths change.
+This README provides the project overview, directory links, and deployment steps. Update this section and `docs/latest-deliverables.md` when paths change.
 
 ## Running the site and data storage
 
 - **Online access**. Sign in with your website account. [Club Asset and Fund Management System](http://www.ustitest.com/clubasset/index.html?lang=zh)
 - **Server deployment**. Upload the website and set up MySQL. [Deployment steps](#server-deployment)
-- **Local testing**. Run the server website against a dedicated test database. [Test data and startup guide (Chinese)](docs/test-data-guide.md#导入与启动)
+- **Local deployment**. Run the website on your computer with XAMPP. [Local setup guide](#local-xampp-setup)
 
 The site stores accounts, club memberships, and shared business records in MySQL. The database has **17 core tables** and **3 additional tables** for membership applications, business documents, and notification state. [Database design (Chinese)](server-deployment/docs/database-schema.md)
 
@@ -40,15 +40,27 @@ The site stores accounts, club memberships, and shared business records in MySQL
 
 See the [server deployment guide (Chinese)](server-deployment/README.md) for PHP extensions, web server routing, and upgrades of existing databases.
 
-## Server test data
+## Local XAMPP setup
 
-Run the server website locally against a dedicated MySQL test database.
+### 1. Start XAMPP
 
-1. Select a fresh test database in DBeaver and run the [schema SQL file](server-deployment/database/schema.sql) to create all **20 tables**.
-2. For sample records, import the [test data SQL file](database/test-data.sql) into the same database. It covers **17 core tables** with **229 records**, including 8 accounts, 3 clubs, 60 inventory units, and sample purchasing, borrowing, and reimbursement workflows.
-3. Set the test database connection in your local `server-deployment/website/api/config.php`, then start the website and verify the workflows. [Test accounts, startup commands, and verification guide (Chinese)](docs/test-data-guide.md)
+Use XAMPP with PHP 8.1 or later. Start **Apache** and **MySQL** in the XAMPP control panel and check that PHP has `pdo_mysql`, `fileinfo`, and `mbstring` enabled. [XAMPP for Windows](https://www.apachefriends.org/faq_windows.html) · [XAMPP for macOS](https://www.apachefriends.org/faq_osx.html)
 
-All new test accounts use `ClubTest2026!`. For administrator tests, use the test database's existing `admin` account and password.
+### 2. Create and initialize the database
+
+Open [phpMyAdmin](http://localhost/phpmyadmin/) and create a database named `comp3013_project`. Select it and run the [schema SQL file](server-deployment/database/schema.sql) to create all **20 tables**. Save the initial administrator password if the final query returns one.
+
+### 3. Configure and copy the website
+
+Edit `server-deployment/website/api/config.php` and enter the local database host, port, database name, username, and password. When the database and Apache run on the same computer, the usual address is `127.0.0.1:3306`.
+
+Copy **the contents of** `server-deployment/website/` to XAMPP's `htdocs/clubasset/` directory, including the hidden `.htaccess` file. Check that `index.html`, `router.php`, and `.htaccess` are at the same level. Apache must load `mod_rewrite` and allow the site's `.htaccess` rules. [Apache rewrite module documentation](https://httpd.apache.org/docs/2.4/mod/mod_rewrite.html)
+
+### 4. Open the website
+
+Open the [local sign-in page](http://localhost/clubasset/index.html). Sign in as `admin` with the password from database initialization. The administrator can create clubs and assign club presidents.
+
+If the schema import prompts you to use PHP to create the administrator, run `php server-deployment/tools/create-system-admin.php` from the repository root. If `php` is unavailable in your terminal, use the PHP executable in your XAMPP installation.
 
 ## Frontend Design
 

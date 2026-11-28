@@ -21,13 +21,13 @@
 - [`server-deployment/`](server-deployment/README.md) 存放网站、服务器建表 SQL 和命令行工具。部署时上传其中的 `website/` 内容。
 - `database/`、`docs/`：数据库脚本、设计与测试文档。
 
-根目录 README 提供项目概览、目录入口和服务器部署步骤。目录变更时同步更新此处及 `docs/latest-deliverables.md`。
+根目录 README 提供项目概览、目录入口和部署步骤。目录变更时同步更新此处及 `docs/latest-deliverables.md`。
 
 ## 运行与数据
 
 - **在线访问**。使用网站账号登录。[社团资产与经费管理系统](http://www.ustitest.com/clubasset/index.html?lang=zh)
 - **服务器部署**。上传网站并初始化 MySQL。[部署步骤](#服务器部署)
-- **本地测试**。使用服务器版网站连接独立测试库。[测试数据与启动步骤](docs/test-data-guide.md#导入与启动)
+- **本地部署**。使用 XAMPP 在本机运行网站。[本地部署教程](#本地-xampp-部署)
 
 网站用 MySQL 存储账号、社团成员身份和共享业务记录。数据库包含 **17 张核心业务表**，以及入社申请、业务单据和通知状态所需的 **3 张表**。[数据库设计](server-deployment/docs/database-schema.md)
 
@@ -40,15 +40,27 @@
 
 PHP 扩展、Web 服务器路由配置和已有数据库的升级步骤见 [服务器部署说明](server-deployment/README.md)。
 
-## 服务器版测试数据
+## 本地 XAMPP 部署
 
-本地测试使用同一份服务器网站代码，连接独立的 MySQL 测试库。
+### 1. 启动 XAMPP
 
-1. 在 DBeaver 中选中新建的测试库，执行 [建表 SQL](server-deployment/database/schema.sql)，创建全部 **20 张表**。
-2. 需要样例记录时，在同一个测试库导入 [测试数据 SQL](database/test-data.sql)。这份脚本覆盖 **17 张核心业务表**，提供 **229 条记录**，包括 8 个账号、3 个社团、60 件实物和采购、借领、报销等业务场景。
-3. 在本地的 `server-deployment/website/api/config.php` 中填写测试库连接信息，启动网站并验证业务流程。[测试账号、启动命令和校验步骤](docs/test-data-guide.md)
+使用包含 PHP 8.1 或以上版本的 XAMPP，在控制面板启动 **Apache** 和 **MySQL**。确认 PHP 启用了 `pdo_mysql`、`fileinfo` 和 `mbstring`。[XAMPP Windows 说明](https://www.apachefriends.org/faq_windows.html) · [XAMPP macOS 说明](https://www.apachefriends.org/faq_osx.html)
 
-新增测试账号的密码统一为 `ClubTest2026!`。管理员测试使用测试库中已有的 `admin` 账号和密码。
+### 2. 创建并导入数据库
+
+打开 [phpMyAdmin](http://localhost/phpmyadmin/)，创建 `comp3013_project` 数据库。选中该库，执行 [建表 SQL](server-deployment/database/schema.sql)。**这一个文件会创建全部 20 张表。** 如果最后一条查询返回管理员初始密码，请保存。
+
+### 3. 配置并复制网站
+
+直接编辑 `server-deployment/website/api/config.php`，填写本机数据库的地址、端口、库名、用户名和密码。数据库与 Apache 同在本机时，通常使用 `127.0.0.1:3306`。
+
+将 `server-deployment/website/` **里面的全部文件**复制到 XAMPP 的 `htdocs/clubasset/`，包括隐藏文件 `.htaccess`。复制后，`index.html`、`router.php` 和 `.htaccess` 应位于同一级。Apache 需启用 `mod_rewrite`，并允许该目录的 `.htaccess` 生效。[Apache 路由模块说明](https://httpd.apache.org/docs/2.4/mod/mod_rewrite.html)
+
+### 4. 打开网站
+
+访问 [本地登录页](http://localhost/clubasset/index.html)，使用 `admin` 和初始化时获得的密码登录。管理员可以创建社团并分配社长。
+
+如果建表结果提示用 PHP 创建管理员，请在仓库根目录运行 `php server-deployment/tools/create-system-admin.php`。如果终端找不到 `php`，用 XAMPP 安装目录里的 PHP 执行该命令。
 
 ## 网页前端设计
 
