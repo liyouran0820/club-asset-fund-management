@@ -16,6 +16,16 @@ A management website for student clubs that handles purchases, stock receipts, b
 | **Damage, repair, and sales** | Report damaged or lost items, track repair outcomes, and record sales. Item status updates as each case is processed. |
 | **Documents and reminders** | View and download business documents, withdraw pending requests, and see tasks, approval results, and overdue return reminders. The interface supports Chinese and English. |
 
+## Repository layout
+
+- [`static-coursework/`](static-coursework/): standalone static pages and assets; open `static-coursework/index.html`. No database connection.
+- [`server-deployment/`](server-deployment/README.md): dynamic server edition; upload the contents of its `website/` directory.
+- [`dynamic-local-test/`](dynamic-local-test/README.md): dynamic website, local test database, and setup guide.
+- [`club-management-static/`](club-management-static/README.en.md): original website and setup instructions.
+- `database/` and `docs/`: SQL scripts, design, and testing documentation.
+
+This README provides the project overview, directory links, and server deployment steps. Update this section and `docs/latest-deliverables.md` when paths change.
+
 ## Running the site and data storage
 
 - **Online access**. Sign in with your website account. [Club Asset and Fund Management System](http://www.ustitest.com/clubasset/index.html?lang=zh)
@@ -31,7 +41,7 @@ The local testing version uses MySQL for **registration, sign-in, club membershi
 3. **Import the database schema.** For a new installation, create a MySQL database such as `comp3013_project`. Select it in DBeaver and run the [schema SQL file](server-deployment/database/schema.sql) to create all **20 tables**. Save the initial administrator password if the final query returns one. For an existing database, back it up and check its schema first. If the required structure is in place, proceed to the connection check.
 4. **Verify the deployment.** Run `php server-deployment/check-server.php` from the repository root on the server. Check that it reports the correct database name and displays `Required tables present: 20`. Then open the site and verify sign-in, inventory lookup, and request workflows.
 
-See the [server deployment guide (Chinese)](server-deployment/README.md) for PHP extensions and web server routing.
+See the [server deployment guide (Chinese)](server-deployment/README.md) for PHP extensions, web server routing, and upgrades of existing databases.
 
 ## Full database test data
 

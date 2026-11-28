@@ -16,6 +16,16 @@
 | **报损、维修与出售** | 登记损坏或丢失，跟进维修结果，记录物品出售。物品状态随处理进度更新。 |
 | **单据与提醒** | 在线查看和下载业务单据，撤回待审批申请，查看待办、审批结果和逾期归还提醒。界面支持中英文切换。 |
 
+## 仓库目录
+
+- [`static-coursework/`](static-coursework/)：纯静态网页与全部资源，入口为 `static-coursework/index.html`，不连接数据库。
+- [`server-deployment/`](server-deployment/README.md)：连接服务器数据库的动态部署版，上传其中的 `website/` 内容。
+- [`dynamic-local-test/`](dynamic-local-test/README.md)：动态网站、本地测试数据库与运行指南。
+- [`club-management-static/`](club-management-static/README.md)：原项目网站及运行说明。
+- `database/`、`docs/`：数据库脚本、设计与测试文档。
+
+根目录 README 提供项目概览、目录入口和服务器部署步骤。目录变更时同步更新此处及 `docs/latest-deliverables.md`。
+
 ## 运行与数据
 
 - **在线访问**。使用网站账号登录。[社团资产与经费管理系统](http://www.ustitest.com/clubasset/index.html?lang=zh)
@@ -31,7 +41,7 @@
 3. **导入数据库。** 首次部署时，在 MySQL 创建新库，例如 `comp3013_project`。用 DBeaver 选中该库，执行一份 [建表 SQL](server-deployment/database/schema.sql)，即可创建全部 **20 张表**。如果最后一条查询返回了管理员初始密码，记得保存。使用已有项目库时，先备份并核对表结构，结构齐全时可直接检查连接。
 4. **验证部署。** 在服务器上的仓库根目录运行 `php server-deployment/check-server.php`。确认输出的库名正确，并显示 `Required tables present: 20`。然后打开网站验证登录、库存查询和申请流程。
 
-PHP 扩展和 Web 服务器路由配置见 [服务器部署说明](server-deployment/README.md)。
+PHP 扩展、Web 服务器路由配置和已有数据库的升级步骤见 [服务器部署说明](server-deployment/README.md)。
 
 ## 完整数据库测试数据
 
@@ -42,6 +52,7 @@ PHP 扩展和 Web 服务器路由配置见 [服务器部署说明](server-deploy
 ## 网页前端设计
 
 本项目采用基于 Bootstrap 5 的开源后台模板 Tabler 搭建网页前端。Tabler 采用 MIT 许可证。[Tabler 源码](https://github.com/tabler/tabler) · [MIT 许可证](https://github.com/tabler/tabler/blob/dev/LICENSE)
+- 动效借鉴了Web Motion Showcase 纯原生的网页动效灵感库(https://github.com/holynova/web-motion-showcase)
 
 ## ER图绘制
 

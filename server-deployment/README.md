@@ -31,9 +31,11 @@ return [
 
 ## 3. 导入或核对数据库
 
-首次部署时，在 MySQL 创建项目数据库，例如 `comp3013_project`。用 DBeaver 等客户端选中该数据库，执行 [完整建表 SQL](database/schema.sql)。这一份文件会创建服务器版所需的 20 张表。若最后一条查询显示已创建管理员，保存其中的初始密码。
+首次部署时，在 MySQL 创建项目数据库，例如 `comp3013_project`。用 DBeaver 等客户端选中该数据库，执行 [完整建表 SQL](database/schema.sql)。这一份文件会创建服务器版所需的 20 张表，包括新版的归还字段。若最后一条查询显示已创建管理员，保存其中的初始密码。
 
-使用已有项目库时，先备份并按建表 SQL 核对字段、外键和状态枚举。若只缺表，可在确认现有结构兼容后执行同一份建表 SQL。它用 `CREATE TABLE IF NOT EXISTS` 补建缺表，已有表不会因此改变结构。若结构齐全，可直接检查连接。演示数据请导入单独的测试库，具体步骤见 [测试数据指南](../docs/test-data-guide.md)。
+使用已有项目库时，先备份并按建表 SQL 核对字段、外键和状态枚举。缺表时，可在确认现有结构兼容后执行同一份建表 SQL，通过 `CREATE TABLE IF NOT EXISTS` 补建缺表。如果已有借用明细表仍缺新版归还字段，补齐相关表后执行一次 [归还字段升级脚本](database/migrations/20261127-return-fields.sql)，新增五个字段并回填历史单据。[数据库结构说明](docs/database-schema.md)
+
+演示数据请导入单独的测试库。[测试数据指南](../docs/test-data-guide.md)
 
 ## 4. 从服务器命令行检查连接
 

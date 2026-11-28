@@ -58,3 +58,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ".\start-local.ps1"
 - 新业务与通知已读状态存入 MySQL；主题、语言等偏好留在浏览器。
 
 各自导入后的数据库相互独立，Git 更新代码不会自动同步业务数据。需要一人申请、另一人实时审批时，两人必须使用同一个测试网站与数据库，详见运行指南。
+
+
+## 2026-11-27 归还字段更新
+
+已有数据库升级前须备份并执行 database/migrations/20261127-return-fields.sql（ALTER 仅执行一次）。新增五个归还字段并回填历史单据，不新建数据库、不覆盖原业务数据。更新后的代码需要这些列；不能只换代码不执行迁移。具体结构见 docs/database-schema.md。

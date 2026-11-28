@@ -65,7 +65,7 @@ function wf_create(array $input,array $ctx,array $batch): array {
   wf_need($asset['status']===($type==='borrow'?'available':'available_for_issue'),'Wrong availability state for this request.',409);
   $direct=in_array($ctx['role'],['leader','inventory'],true)&&$asset['club_id']===$ctx['club'];
   wf_need(($r['document']??'application')!=='execution'||$direct,'Cross-club requests require approval by the owning club.');
-  if($asset['club_id']!==$ctx['club'])wf_need(club_membership($ctx['uid'],$asset['club_id'])!==null,'Join the lending club before requesting its assets.');
+
   $purpose=wf_text(wf_row($r,'用途'));$planned=$type==='borrow'?wf_time(wf_row($r,'计划归还时间'),true):null;
   wf_query('INSERT INTO inventory_borrowing_and_issuance_requests(request_type,requester_member_id,lending_club_id,purpose,planned_return_at,approval_status,approver_member_id,decided_at) VALUES(?,?,?,?,?,?,?,?)',[$type==='borrow'?'loan':'issue',$member,$asset['club_id'],$purpose,$planned,$direct?'approved':'pending',$direct?$member:null,$direct?date('Y-m-d H:i:s'):null]);$id=(int)db()->lastInsertId();
   wf_query('INSERT INTO inventory_borrowing_and_issuance_request_items(loan_request_id,asset_id,issuer_member_id,issued_at,condition_at_issue) VALUES(?,?,?,?,?)',[$id,$asset['asset_id'],$direct?$member:null,$direct?date('Y-m-d H:i:s'):null,$direct?'Intact':null]);$r['_loanItemId']=(int)db()->lastInsertId();
@@ -162,18 +162,19 @@ function wf_update(array $input,array $old,array $ctx): array {
    wf_need($owner&&$ctx['role']==='inventory');wf_need($next===($type==='borrow'?'已发放':'已领用'),'Invalid handover type.',422);$request=wf_one('SELECT approval_status FROM inventory_borrowing_and_issuance_requests WHERE loan_request_id=? FOR UPDATE',[$id]);wf_need(($request['approval_status']??'')==='approved','Application must be approved before handover.',409);
    $asset=wf_asset($old['asset']);wf_free($asset,$id);wf_need($item['issued_at']===null,'This item has already been issued.',409);wf_query("UPDATE inventory_borrowing_and_issuance_request_items SET issuer_member_id=?,issued_at=NOW(),condition_at_issue='Intact' WHERE loan_item_id=?",[$member,$item['loan_item_id']]);wf_query('UPDATE club_inventory_units SET status=? WHERE asset_id=?',[$type==='borrow'?'on_loan':'issued',$old['asset']]);
   }elseif($type==='borrow'&&in_array($previous,['已发放','已报损待确认'],true)&&$next==='待归还验收'){
-   wf_need($own);$condition=$input['reportedReturnCondition']??'';wf_need(in_array($condition,['intact','damaged','lost'],true),'Choose intact, damaged or lost before submitting a return.',422);$r['reportedReturnCondition']=$condition;$r['returnNotes']=wf_text($input['returnNotes']??'',1000,false);$r['returnReportedAt']=date(DATE_ATOM);$r['rows']=array_values(array_filter($r['rows'],fn($row)=>!in_array($row[0],['归还申报状态','归还说明'],true)));$r['rows'][]=['归还申报状态',['intact'=>'完好','damaged'=>'损坏','lost'=>'丢失'][$condition]];if($r['returnNotes']!=='')$r['rows'][]=['归还说明',$r['returnNotes']];wf_query("UPDATE inventory_borrowing_and_issuance_request_items SET return_inspection_status='pending' WHERE loan_item_id=?",[$item['loan_item_id']]);
+   wf_need($own);$condition=$input['reportedReturnCondition']??'';wf_need(in_array($condition,['intact','damaged','lost'],true),'Choose intact, damaged or lost before submitting a return.',422);$r['reportedReturnCondition']=$condition;$r['returnNotes']=wf_text($input['returnNotes']??'',1000,false);$r['returnReportedAt']=date(DATE_ATOM);$r['rows']=array_values(array_filter($r['rows'],fn($row)=>!in_array($row[0],['归还申报状态','归还说明'],true)));$r['rows'][]=['归还申报状态',['intact'=>'完好','damaged'=>'损坏','lost'=>'丢失'][$condition]];if($r['returnNotes']!=='')$r['rows'][]=['归还说明',$r['returnNotes']];wf_query("UPDATE inventory_borrowing_and_issuance_request_items SET return_inspection_status='pending',reported_return_condition=?,return_reported_at=NOW(),return_notes=? WHERE loan_item_id=?",[$condition,$r['returnNotes'],$item['loan_item_id']]);
   }elseif($type==='borrow'&&in_array($previous,['已发放','待归还验收','已报损待确认','已损坏','丢失'],true)&&in_array($next,['已归还','已归还 · 损坏','已报损待确认','已损坏','丢失'],true)){
    wf_need(($owner&&$ctx['role']==='inventory')||($own&&!empty($old['direct'])));
    if(empty($old['direct'])){
     wf_need($previous==='待归还验收','A member return declaration is required before inspection.',409);$condition=$input['confirmedReturnCondition']??'';wf_need(in_array($condition,['intact','damaged','lost'],true),'Select the final inspected condition.',422);
     wf_need($condition===($next==='已归还'?'intact':($next==='丢失'?'lost':'damaged')),'Inspection condition and action do not match.',422);
+    wf_query('UPDATE inventory_borrowing_and_issuance_request_items SET return_inspected_at=NOW(),return_inspection_notes=? WHERE loan_item_id=?',[wf_text($input['returnInspectionNotes']??'',1000,false),$item['loan_item_id']]);
     $r['confirmedReturnCondition']=$condition;$r['returnConditionCorrect']=$condition===($old['reportedReturnCondition']??null);$r['returnVerifiedAt']=date(DATE_ATOM);$r['returnInspectionNotes']=wf_text($input['returnInspectionNotes']??'',1000,false);
     $r['rows']=array_values(array_filter($r['rows'],fn($row)=>!in_array($row[0],['验收确认状态','申报是否一致','验收说明'],true)));$r['rows'][]=['验收确认状态',['intact'=>'完好','damaged'=>'损坏','lost'=>'丢失'][$condition]];$r['rows'][]=['申报是否一致',$r['returnConditionCorrect']?'一致':'已更正'];if($r['returnInspectionNotes']!=='')$r['rows'][]=['验收说明',$r['returnInspectionNotes']];
    }
 
    $report=null;if(!empty($input['damageId'])){$report=wf_required($input['damageId']);wf_need($report['type']==='damage'&&$report['asset']===$old['asset']);$r['damageId']=$report['id'];}
-   if($next==='已归还'){$fixed=$old['damageId']??null;if($fixed){$damage=wf_required($fixed);if($ctx['role']==='inventory'&&$damage['status']==='已报损待确认'&&($input['confirmedReturnCondition']??'')==='intact'){wf_query('UPDATE inventory_damage_and_loss_reports SET status=?,confirmer_member_id=?,confirmed_at=NOW() WHERE damage_report_id=?',['repaired',$member,$damage['_entityId']]);$resolved=$damage;$resolved['status']='已修复';$resolved['rows'][]=['验收结论','验收确认为完好，关闭待确认报损'];$damage=wf_store($resolved,$damage['_entityKind'],$damage['_entityId'],$ctx,$damage);}wf_need($damage['status']==='已修复','Resolve the damage report before marking the item intact.',409);}wf_query("UPDATE inventory_borrowing_and_issuance_request_items SET returned_at=NOW(),inspector_member_id=?,return_inspection_status='intact' WHERE loan_item_id=?",[$member,$item['loan_item_id']]);wf_query("UPDATE club_inventory_units SET status='available' WHERE asset_id=?",[$old['asset']]);$r['returnedAtIso']=date(DATE_ATOM);$r['inspector']=$ctx['user']['full_name'];}
+   if($next==='已归还'){$fixed=$old['damageId']??null;if($fixed){$damage=wf_required($fixed);if($ctx['role']==='inventory'&&$damage['status']==='已报损待确认'&&($input['confirmedReturnCondition']??'')==='intact'){wf_query('UPDATE inventory_damage_and_loss_reports SET status=?,confirmer_member_id=?,confirmed_at=NOW() WHERE damage_report_id=?',['repaired',$member,$damage['_entityId']]);$resolved=$damage;$resolved['status']='已修复';$resolved['rows'][]=['验收结论','验收确认为完好，关闭待确认报损'];$damage=wf_store($resolved,$damage['_entityKind'],$damage['_entityId'],$ctx,$damage);}wf_need($damage['status']==='已修复','Resolve the damage report before marking the item intact.',409);}wf_query("UPDATE inventory_borrowing_and_issuance_request_items SET returned_at=NOW(),inspector_member_id=?,return_inspection_status='intact' WHERE loan_item_id=?",[empty($old['direct'])?$member:null,$item['loan_item_id']]);wf_query("UPDATE club_inventory_units SET status='available' WHERE asset_id=?",[$old['asset']]);$r['returnedAtIso']=date(DATE_ATOM);$r['inspector']=$ctx['user']['full_name'];}
    else {wf_need($report!==null,'A linked damage/loss report is required.',422);$loss=wf_row($report,'问题类型')==='丢失';wf_query('UPDATE inventory_borrowing_and_issuance_request_items SET returned_at=?,inspector_member_id=?,return_inspection_status=? WHERE loan_item_id=?',[$loss?null:date('Y-m-d H:i:s'),$member,$loss?'lost':'damaged',$item['loan_item_id']]);if(!$loss)$r['returnedAtIso']=date(DATE_ATOM);else unset($r['returnedAtIso']);$r['inspector']=$ctx['user']['full_name'];$next=$loss?'丢失':($report['status']==='已损坏'?'已损坏':'已报损待确认');}
   }else wf_fail('Invalid loan/issue transition.',409);
  }elseif($type==='purchase-request'){
@@ -235,6 +236,10 @@ function wf_list(array $ctx): array {
    }
   }
 
+  if($r['type']==='borrow'&&($r['document']??'')==='execution'&&!empty($r['_loanItemId'])){
+   $detail=wf_one('SELECT * FROM inventory_borrowing_and_issuance_request_items WHERE loan_item_id=?',[$r['_loanItemId']]);
+   if($detail){foreach(['reported_return_condition'=>'reportedReturnCondition','return_reported_at'=>'returnReportedAt','return_notes'=>'returnNotes','return_inspected_at'=>'returnVerifiedAt','return_inspection_notes'=>'returnInspectionNotes'] as $column=>$key)if($detail[$column]!==null)$r[$key]=$detail[$column];if($detail['return_inspected_at']!==null){$r['confirmedReturnCondition']=$detail['return_inspection_status'];$r['returnConditionCorrect']=$detail['reported_return_condition']===$detail['return_inspection_status'];}}
+  }
   $records[]=$r;
  }
  usort($events,fn($a,$b)=>strcmp($a['at'],$b['at']));$state=wf_query('SELECT state_json FROM club_notification_states WHERE user_id=? AND club_id=?',[$ctx['uid'],$ctx['club']])->fetchColumn();
@@ -242,13 +247,19 @@ function wf_list(array $ctx): array {
 }
 
 
+function wf_asset_suffix(int $number): string {
+ wf_need($number>=1&&$number<=6759999,'Asset ID capacity exceeded.',409);
+ $letters=intdiv($number,10000);return chr(65+intdiv($letters,26)).chr(65+$letters%26).str_pad((string)($number%10000),4,'0',STR_PAD_LEFT);
+}
 function wf_receive_full_order(array $r,array $ctx): array {
  wf_need($ctx['role']==='inventory');$order=wf_required(wf_text($r['order']??'',80));wf_need($order['type']==='purchase'&&$order['_clubId']===$ctx['club']);$location=wf_text(wf_row($r,'入库位置'),150);
- $remaining=[];$total=0;foreach($order['lines'] as $index=>$line){$received=(int)wf_query('SELECT COUNT(*) FROM club_inventory_units WHERE purchase_line_id=?',[$line['_lineId']])->fetchColumn();$qty=max(0,(int)$line['units']-$received);if($qty){$remaining[]=['lineIndex'=>$index,'units'=>$qty,'line'=>$line];$total+=$qty;}}
- wf_need($total>0,'This purchase order has already been fully received.',409);wf_need($total<=9999,'Too many assets for a single club asset-number series.',422);
+ $selection=$r['selectedLineIndexes']??null;
+ if($selection!==null){wf_need(is_array($selection)&&count($selection)>0&&count($selection)<=count($order['lines']),'Select valid purchase lines.',422);$unique=[];foreach($selection as $index){wf_need(is_int($index)&&isset($order['lines'][$index])&&!isset($unique[$index]),'Invalid or duplicate purchase line.',422);$unique[$index]=true;}$selection=$unique;}
+ $remaining=[];$total=0;foreach($order['lines'] as $index=>$line){if($selection!==null&&!isset($selection[$index]))continue;$received=(int)wf_query('SELECT COUNT(*) FROM club_inventory_units WHERE purchase_line_id=?',[$line['_lineId']])->fetchColumn();$qty=max(0,(int)$line['units']-$received);if($selection!==null)wf_need($qty>0,'A selected purchase line has already been received.',409);if($qty){$remaining[]=['lineIndex'=>$index,'units'=>$qty,'line'=>$line];$total+=$qty;}}
+ wf_need($total>0,'This purchase order has already been fully received.',409);wf_need($total<=6759999,'Asset ID capacity exceeded.',422);
  $used=array_fill_keys(wf_query('SELECT asset_id FROM club_inventory_units WHERE club_id=?',[$ctx['club']])->fetchAll(PDO::FETCH_COLUMN),true);$stock=[];$counter=1;$r['receiptLines']=[];$r['rows']=[['采购单号',$order['id']],['入库位置',$location]];
  foreach($remaining as $entry){$line=$entry['line'];$r['receiptLines'][]=['lineIndex'=>$entry['lineIndex'],'units'=>$entry['units']];$r['rows'][]=['入库明细 '.($entry['lineIndex']+1),$line['name'].' × '.$entry['units']];
-  for($i=0;$i<$entry['units'];$i++){do{wf_need($counter<=9999,'Asset ID capacity exceeded.',409);$asset=$ctx['club'].'AA'.str_pad((string)$counter++,4,'0',STR_PAD_LEFT);}while(isset($used[$asset]));$used[$asset]=true;
+  for($i=0;$i<$entry['units'];$i++){do{$asset=$ctx['club'].wf_asset_suffix($counter++);}while(isset($used[$asset]));$used[$asset]=true;
    wf_query('INSERT INTO club_inventory_units(asset_id,club_id,item_type_id,purchase_line_id,acquired_or_registered_on,storage_location,status) VALUES(?,?,?,?,CURRENT_DATE,?,?)',[$asset,$ctx['club'],$line['_typeId'],$line['_lineId'],$location,$line['kind']==='消耗品'?'available_for_issue':'available']);$stock[]=['id'=>$asset,'club'=>$ctx['club_name'],'name'=>$line['name'],'kind'=>$line['kind'],'location'=>$location,'lineIndex'=>$entry['lineIndex']];
   }
  }

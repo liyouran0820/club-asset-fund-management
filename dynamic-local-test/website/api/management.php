@@ -186,7 +186,7 @@ try {
                 }
                 if (strlen($filters['q'])>600) management_reply(['error'=>'搜索词过长。'], 422);
                 $clubIds = $filters['catalog'] === 'cross'
-                    ? array_values(array_diff(array_column(memberships($userId), 'club_id'), [$clubId]))
+                    ? array_values(array_diff(db()->query('SELECT club_id FROM student_clubs')->fetchAll(PDO::FETCH_COLUMN), [$clubId]))
                     : [$clubId];
                 management_reply(inventory_catalog($membership, $clubIds, $filters, management_offset()));
             }
