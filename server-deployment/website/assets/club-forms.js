@@ -736,11 +736,11 @@
         const status=item.status==='已出售' ? (['leader','inventory'].includes(role)?'已出售':'不可用') : simplified ? (available?'可用':'不可用') : item.status;
         nameCell.append(link);line.append(nameCell,create('td','text-secondary font-monospace',item.id),create('td','',item.kind),create('td','',item.club));
         if(showLocation)line.append(create('td','text-secondary',item.club===club?item.location:'—'));
-        const state=create('td');state.append(create('span','badge '+(available?'bg-green-lt':item.status==='已出售'?'bg-secondary-lt':'bg-red-lt'),status));
+        const state=create('td'),statusActions=create('span','d-inline-flex align-items-center');state.append(statusActions);statusActions.append(create('span','badge '+(available?'bg-green-lt':item.status==='已出售'?'bg-secondary-lt':'bg-red-lt'),status));
         if(selected && available) {
           const acting=create('a','btn btn-sm btn-outline-primary ms-2',item.kind==='消耗品'?'新建领用':'新建借用');
           acting.href=workspaceHref('requests',{create:item.kind==='消耗品'?'issue':'borrow',asset:item.id});
-          state.append(acting);
+          statusActions.append(acting);
         }
         line.append(state);rows.append(line);
       }
