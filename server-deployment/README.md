@@ -41,6 +41,8 @@ return [
 
 已有库升级只执行对应迁移。日常采购、入库和付款从网站单据操作，付款在对应报销单点击「确认实际付款并记账」。
 
+若 MySQL 5.7 在创建触发器时报 `#1419`，请让具有 `SUPER` 和项目库所需权限的数据库管理员执行。当前迁移先创建首个触发器，再修改业务表。若已执行旧版迁移，在重新导入前先核对既有列、索引和触发器，对已完成的表结构从中断处继续。[MySQL 5.7 二进制日志与触发器权限](https://docs.oracle.com/cd/E17952_01/mysql-5.7-en/stored-programs-logging.html)
+
 **新数据库**
 
 创建并选中新库，先执行 [建表 SQL](database/schema.sql)，再执行 [业务完整性迁移](database/migrations/20261129-business-integrity.sql)。建表会创建 20 张表。若最后返回初始管理员密码，请保存。若数据库提示使用 PHP 创建管理员，配置连接后从仓库根目录运行 `php server-deployment/tools/create-system-admin.php`。

@@ -8,6 +8,13 @@ DELIMITER $$
 DROP PROCEDURE IF EXISTS club_check_integrity_migration$$
 CREATE PROCEDURE club_check_integrity_migration()
 BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'club_purchase_requests'
+          AND COLUMN_NAME = 'approval_role_at_action'
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Business integrity migration already started. Check the installation state before resuming.';
+    END IF;
     IF EXISTS (SELECT 1 FROM purchase_order_items WHERE quantity = 0)
         OR EXISTS (SELECT 1 FROM purchase_orders p WHERE NOT EXISTS
             (SELECT 1 FROM purchase_order_items i WHERE i.purchase_id = p.purchase_id))
@@ -59,6 +66,14 @@ BEGIN
 END$$
 CALL club_check_integrity_migration()$$
 DROP PROCEDURE club_check_integrity_migration$$
+
+-- Install this trigger before changing any table so a trigger-permission error stops the upgrade early.
+CREATE TRIGGER club_memberships_bu BEFORE UPDATE ON student_club_memberships FOR EACH ROW
+BEGIN
+    IF NEW.member_id <> OLD.member_id OR NEW.user_id <> OLD.user_id OR NEW.club_id <> OLD.club_id THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A membership cannot be reassigned to another user or club.';
+    END IF;
+END$$
 DELIMITER ;
 
 ALTER TABLE club_purchase_requests ADD COLUMN approval_role_at_action VARCHAR(20) NULL;
@@ -117,13 +132,6 @@ ALTER TABLE club_fund_transactions
     ADD UNIQUE KEY uq_fund_reimbursement (reimbursement_id);
 
 DELIMITER $$
-CREATE TRIGGER club_memberships_bu BEFORE UPDATE ON student_club_memberships FOR EACH ROW
-BEGIN
-    IF NEW.member_id <> OLD.member_id OR NEW.user_id <> OLD.user_id OR NEW.club_id <> OLD.club_id THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A membership cannot be reassigned to another user or club.';
-    END IF;
-END$$
-
 CREATE PROCEDURE club_check_purchase_approval(
     IN requester BIGINT UNSIGNED, IN approver BIGINT UNSIGNED,
     IN decision VARCHAR(10), IN requested DATETIME, IN decided DATETIME, IN notes TEXT,
