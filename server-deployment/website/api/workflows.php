@@ -22,7 +22,7 @@ try{
  foreach($changes as $change){$r=$change['document'];$id=$r['id'];$old=wf_get($id,true);if($old){wf_need(wf_visible($old,$ctx));wf_need(isset($change['expected_revision'])&&(int)$change['expected_revision']===$old['_revision'],'Document changed in another session. Refresh and retry.',409);$before[$id]=$old;$after[$id]=wf_update($r,$old,$ctx);}
   else {wf_need(!isset($change['expected_revision']),'Document no longer exists.',409);$after[$id]=wf_create($r,$ctx,$changes);}
  }
- wf_validate_batch($before,$after,$ctx);foreach($after as $r)if($r['type']==='damage')wf_sync_damage_loans($r,$ctx);db()->commit();send_api_json(wf_list($ctx)+['ok'=>true],200);
+ wf_validate_batch($before,$after);foreach($after as $r)if($r['type']==='damage')wf_sync_damage_loans($r,$ctx);db()->commit();send_api_json(wf_list($ctx)+['ok'=>true],200);
 }catch(WorkflowError $error){if(isset($user)&&db()->inTransaction())db()->rollBack();send_api_json(['error'=>$error->getMessage()],$error->httpStatus);}
 catch(JsonException){if(isset($user)&&db()->inTransaction())db()->rollBack();send_api_json(['error'=>'Invalid JSON payload.'],400);}
 catch(Throwable $error){try{if(db()->inTransaction())db()->rollBack();}catch(Throwable){}error_log('Club workflows: '.$error->getMessage());send_api_json(['error'=>'The business service could not complete this request.'],503);}

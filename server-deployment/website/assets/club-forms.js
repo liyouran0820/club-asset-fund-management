@@ -462,6 +462,10 @@
   }
   const recordStatus=record=>record.status || (isLoan(record) || record.type==='purchase-request'?'待审批':record.type==='reimburse'?'待审核':'已登记');
   const ownsRecord=record=>isActor(record) && record.club===club;
+  const canReportReturn=record=>record.type==='borrow' && record.document==='execution' &&
+    ownsRecord(record) && ['已发放','已报损待确认'].includes(recordStatus(record)) && !record.returnedAtIso && !record.returnedAt;
+  const hasOpenLoan=asset=>records.some(loan=>loan.type==='borrow' && loan.document==='execution' && assetOf(loan)===asset &&
+    (loan.status==='待归还验收' || (['已发放','已报损待确认'].includes(loan.status) && !loan.returnedAtIso && !loan.returnedAt)));
   const isApplication=record=>(isLoan(record) && record.document==='application') || ['purchase-request','reimburse'].includes(record.type);
   const isPendingApplication=record=>isApplication(record) && recordStatus(record)===(record.type==='reimburse'?'待审核':'待审批');
   const canWithdraw=record=>ownsRecord(record) && isPendingApplication(record);
@@ -497,7 +501,7 @@
         if(record.status==='待付款')add(record,'确认付款');
       }
       if(!own || !canViewRecord(record))continue;
-      if(record.type==='borrow' && record.document==='execution' && record.status==='已发放')add(record,record.direct?'直接归还':'申请归还');
+      if(canReportReturn(record))add(record,'申请归还');
       if(record.type==='purchase-request' && role!=='leader' && record.status==='已通过' && !records.some(order=>order.type==='purchase' && order.requestId===record.id)) {
         const query=new URLSearchParams(location.search);query.delete('document');query.set('create','purchase');query.set('request',record.id);add(record,'实际采购登记',workspaceHref('purchase',query));
       }
@@ -945,11 +949,8 @@
       const next=[];
       if (record.document==='application' && role==='leader' && lender===club && status==='待审批') next.push(['通过','已通过'],['驳回','已驳回']);
       if (record.document==='execution' && role==='inventory' && lender===club && status==='待发放') next.push(['确认发放',record.type==='issue'?'已领用':'已发放']);
-      if (record.document==='execution' && record.type==='borrow' && ownsRecord(record) && ['已发放','已报损待确认'].includes(status) && !record.returnedAtIso) {
-        next.push(record.direct?['直接归还','已归还']:['申请归还','待归还验收']);
-
-      }
-      if (record.document==='execution' && !record.direct && record.type==='borrow' && role==='inventory' && lender===club &&
+      if (canReportReturn(record)) next.push(['申请归还','待归还验收']);
+      if (record.document==='execution' && record.type==='borrow' && role==='inventory' && lender===club &&
           status==='待归还验收') {
         next.push(['验收归还','inspect-return']);
       }
@@ -985,15 +986,7 @@
             if(!result)return;rejectionReason=result.reason;
           }
           const kind=value==='丢失'?'丢失':value==='已归还 · 损坏'?'损坏':null;
-          let reason;
-          if(kind&&returnInspection)reason=returnInspection.reason||record.returnNotes||('归还验收确认：'+kind);
-          if (kind&&!returnInspection) {
-            const report=await confirmDetails('确认报损信息',[...details,['问题类型',kind]],{
-              reasonLabel:'损坏或丢失说明',reasonRequired:true
-            });
-            if (!report) return;
-            reason=report.reason;
-          }
+          const reason=kind?(returnInspection.reason||record.returnNotes||('归还验收确认：'+kind)):null;
           try {
             await withLatestRecords(async()=>{
               // A document opened directly has not loaded the form's inventory yet.
@@ -1028,10 +1021,8 @@
               if(returnReport){record.reportedReturnCondition=returnReport.condition;record.returnNotes=returnReport.reason||'';record.rows.push(['归还申报状态',({intact:'完好',damaged:'损坏',lost:'丢失'})[returnReport.condition]]);if(record.returnNotes)record.rows.push(['归还说明',record.returnNotes]);}
               if(returnInspection){record.confirmedReturnCondition=returnInspection.condition;record.returnInspectionNotes=returnInspection.reason||'';record.rows.push(['验收确认状态',({intact:'完好',damaged:'损坏',lost:'丢失'})[returnInspection.condition]],['申报是否一致',record.reportedReturnCondition===returnInspection.condition?'一致':'已更正']);}
               if (kind) record.damageId=recordDamage(record,kind,reason);
-              if (value.startsWith('已归还')) {
-                record.returnedAtIso=new Date().toISOString();
-                if (!record.direct) record.inspector=actor;
-              }
+              if (returnInspection) record.inspector=actor;
+              if (value.startsWith('已归还')) record.returnedAtIso=new Date().toISOString();
               if(value==='已驳回')record.rejectionReason=rejectionReason;
               record.status=value;
               if (record.document==='application' && value==='已通过' &&
@@ -1060,10 +1051,8 @@
         }
         const writeOff=action('损坏不可维修','btn btn-outline-danger me-2 d-print-none');
         writeOff.addEventListener('click',async()=>{
-          const hasOpenLoan=current=>records.some(r=>isLoan(r) && assetOf(r)===assetOf(current) &&
-            ['已发放','待归还验收'].includes(r.status));
-          if (hasOpenLoan(record)) {
-            notify('这件物品还有未结借用，请先登记归还或丢失。');return;
+          if (hasOpenLoan(assetOf(record))) {
+            notify('这件物品还有未结借用，请先完成归还验收。');return;
           }
           const result=await confirmDetails('损坏不可维修',[['关联单号',record.id]],{
             reasonLabel:'确认原因',reasonRequired:true
@@ -1072,7 +1061,7 @@
           const {reason}=result;
           await changeRecord(record,current=>current.type==='damage' && current.club===club &&
             ['待处理','已报损待确认'].includes(recordStatus(current)) &&
-            !hasOpenLoan(current),current=>{
+            !hasOpenLoan(assetOf(current)),current=>{
             const now=new Date().toISOString();
             current.status='已损坏';current.resolvedAt=now;
             current.rows.push(['确认原因',reason],['确认人',actor],['确认时间',displayTime(now)]);
@@ -1535,8 +1524,8 @@
           report=pendingReports().find(r=>r.id===damageId);
           if (!report) throw Error('请选择本社团待处理的损坏记录。');
           asset=assetOf(report);
-          if (records.some(r=>isLoan(r) && r.asset===asset && ['已发放','待归还验收'].includes(r.status))) {
-            throw Error('该物品尚未归还，请先办理归还。');
+          if (hasOpenLoan(asset)) {
+            throw Error('该物品尚未完成归还验收。');
           }
           if (linked) rows.unshift(['关联报损记录',damageId]);
           rows.unshift(['资产编号',asset]);
@@ -1589,6 +1578,9 @@
           draft.reporterClub=club;
           draft.status=values.get('问题类型')==='丢失'?'已丢失':'已报损待确认';
           draft.club=selectedAsset.club;
+          if (draft.status==='已丢失' && (hasOpenLoan(asset) || ['已发放','待归还验收'].includes(selectedAsset.status))) {
+            throw Error('物品正在借用，请由借用人申报归还，再由物资负责人验收确认丢失。');
+          }
           const loan=records.find(r=>r.type==='borrow' && r.document==='execution' && assetOf(r)===asset &&
             ['已发放','待归还验收'].includes(r.status));
           if (loan) { draft.loanId=loan.id;rows.push(['关联借用单',loan.id]); }
