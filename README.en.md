@@ -35,7 +35,7 @@ The site stores accounts, club memberships, and shared business records in MySQL
 
 1. **Upload the website.** Upload everything in `server-deployment/website/` to the server's website directory, including the hidden `.htaccess` file. If you deploy under `/clubasset/`, the sign-in page is at `/clubasset/index.html`.
 2. **Configure the MySQL connection.** Edit `api/config.php` in the deployed website directory. Enter the database host, port, database name, and MySQL credentials for the website. If PHP and MySQL run on the same server, the usual address is `127.0.0.1:3306`. Enter real credentials only in the server copy.
-3. **Import the database schema.** For a new installation, create a MySQL database with a name of your choice, such as `clubasset_db`. Select it in DBeaver and run the [schema SQL file](server-deployment/database/schema.sql) to create all **20 tables**. Save the initial administrator password if the final query returns one. For an existing database, back it up and check its schema first. If the required structure is in place, proceed to the connection check.
+3. **Import the database schema.** For a new installation, create a MySQL database with a name of your choice, such as `clubasset_db`. Select it in DBeaver and run the [base schema](server-deployment/database/schema.sql), then run the [business integrity migration](server-deployment/database/migrations/20261129-business-integrity.sql). Save the initial administrator password if the schema returns one. For an existing database, follow the [upgrade steps](server-deployment/README.md#3-导入或核对数据库).
 4. **Verify the deployment.** Run `php server-deployment/check-server.php` from the repository root on the server. Check that it reports the correct database name and displays `Required tables present: 20`. Then open the site and verify sign-in, inventory lookup, and request workflows.
 
 See the [server deployment guide (Chinese)](server-deployment/README.md) for PHP extensions, web server routing, and upgrades of existing databases.
@@ -48,7 +48,7 @@ Use XAMPP with PHP 8.1 or later. Start **Apache** and **MySQL** in the XAMPP con
 
 ### 2. Create and initialize the database
 
-Open [phpMyAdmin](http://localhost/phpmyadmin/) and create a database with a name of your choice, such as `clubasset_db`. Select it and run the [schema SQL file](server-deployment/database/schema.sql) to create all **20 tables**. Save the initial administrator password if the final query returns one.
+Open [phpMyAdmin](http://localhost/phpmyadmin/) and create a database with a name of your choice, such as `clubasset_db`. Select it and run the [base schema](server-deployment/database/schema.sql). Run the [business integrity migration](server-deployment/database/migrations/20261129-business-integrity.sql) using DBeaver’s native script execution or the MySQL command-line client. Save the initial administrator password if the schema returns one.
 
 ### 3. Configure and copy the website
 

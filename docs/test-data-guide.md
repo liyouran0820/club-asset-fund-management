@@ -14,10 +14,10 @@
 
    ```sh
    php server-deployment/tools/seed-test-data.php
-   php server-deployment/tools/seed-test-data.php --check
+   php server-deployment/tools/seed-test-data.php --check-fixture
    ```
 
-4. 启动网站：
+4. 选中测试库，执行 [业务完整性迁移](../server-deployment/database/migrations/20261129-business-integrity.sql)，再启动网站：
 
    ```sh
    cd server-deployment/website
@@ -36,6 +36,7 @@
 mysql -u YOUR_MYSQL_USERNAME -p club_full_test < server-deployment/database/schema.sql
 mysql -u YOUR_MYSQL_USERNAME -p club_full_test < database/test-data.sql
 mysql -u YOUR_MYSQL_USERNAME -p club_full_test < database/test-data-checks.sql
+mysql -u YOUR_MYSQL_USERNAME -p club_full_test < server-deployment/database/migrations/20261129-business-integrity.sql
 ```
 
 这里 `-p` 提示输入的是你自己的 **MySQL 连接密码**，下方的 `ClubTest2026!` 是**网站测试账号密码**。SQL 不负责建库或修改网站连接配置。直接导入时应设置客户端遇错即停止，不要忽略错误继续提交；需要自动回滚保障时使用推荐的 PHP 脚本。
@@ -187,7 +188,9 @@ mysql -u YOUR_MYSQL_USERNAME -p club_full_test < database/test-data-checks.sql
 
 ## 校验与错误场景
 
-导入后、在网页修改数据前，运行 `php server-deployment/tools/seed-test-data.php --check`，或执行 [`database/test-data-checks.sql`](../database/test-data-checks.sql)。每个 `failures` 都应为 **0**；后续结果列出余额、耗材库存和未完成入库数量。网页提交新业务后固定数据量可能改变，这是预期的，不要用重新导入来覆盖业务。
+样例导入后、在网页修改数据前，运行 `php server-deployment/tools/seed-test-data.php --check-fixture`，或执行 [样例检查 SQL](../database/test-data-checks.sql)。每个 `failures` 都应为 **0**，后续结果是样例预期的余额、耗材库存和未完成入库数量。
+
+执行完整性迁移后，可随时运行 `php server-deployment/tools/seed-test-data.php --check`，或执行 [全库完整性检查 SQL](../database/business-integrity-checks.sql)。它检查所有适用业务记录，并列出具体记录编号。旧记录缺少角色凭证时，显示 `needs_verification`。只有 `error` 会使命令以非零状态退出。
 
 离线校验：
 
@@ -197,6 +200,6 @@ python3 database/test_test_data.py
 
 该校验用 SQLite 转换表结构，检查真实 SQL 的全部 INSERT、外键、唯一键、枚举覆盖、跨表业务约束、金额和库存；还用 PHP 实际验证密码，并故意制造错误角色、错时间、错金额、错误关联，确认检查能发现问题。它不替代在目标 MySQL/MariaDB 上导入和网页测试。
 
-错误数据不会混入正式种子包。可通过测试用例或在事务中临时修改测试库来验证错误拦截。表结构只强制部分规则；角色、社团、时间和部分状态约束由应用或校验 SQL 检查，不能把“SQL 允许写入”当成“符合业务规则”。
+要验证数据库能阻止违规写入，可在测试库升级后尝试提交非法记录。要验证检查会发现已有违规记录，可在未升级的测试库加入一条样例编号范围之外的异常记录，再运行迁移前检查。
 
 重建 SQL 文件使用 `python3 database/generate_test_data.py`。需要恢复初始场景时创建另一个空测试库，重新导入；不要清空正在使用的业务库。

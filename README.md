@@ -35,7 +35,7 @@
 
 1. **上传网站。** 将 `server-deployment/website/` 的全部内容上传到服务器的网站目录，包括隐藏文件 `.htaccess`。如果部署在 `/clubasset/`，登录入口是 `/clubasset/index.html`。
 2. **配置 MySQL 连接。** 在服务器的网站目录中直接编辑 `api/config.php`，填写数据库地址、端口、库名和网站专用的 MySQL 账号密码。PHP 和 MySQL 在同一台服务器时，通常使用 `127.0.0.1:3306`。真实账号和密码只填写在服务器上的文件中。
-3. **导入数据库。** 首次部署时，在 MySQL 创建新库，库名可自定，例如 `clubasset_db`。用 DBeaver 选中该库，执行一份 [建表 SQL](server-deployment/database/schema.sql)，即可创建全部 **20 张表**。如果最后一条查询返回了管理员初始密码，记得保存。使用已有项目库时，先备份并核对表结构，结构齐全时可直接检查连接。
+3. **导入数据库。** 首次部署时，在 MySQL 创建新库，库名可自定，例如 `clubasset_db`。用 DBeaver 选中该库，依次执行 [建表 SQL](server-deployment/database/schema.sql) 和 [业务完整性迁移](server-deployment/database/migrations/20261129-business-integrity.sql)。建表后若返回初始管理员密码，请保存。已有库按 [迁移步骤](server-deployment/README.md#3-导入或核对数据库) 升级。
 4. **验证部署。** 在服务器上的仓库根目录运行 `php server-deployment/check-server.php`。确认输出的库名正确，并显示 `Required tables present: 20`。然后打开网站验证登录、库存查询和申请流程。
 
 PHP 扩展、Web 服务器路由配置和已有数据库的升级步骤见 [服务器部署说明](server-deployment/README.md)。
@@ -48,7 +48,7 @@ PHP 扩展、Web 服务器路由配置和已有数据库的升级步骤见 [服�
 
 ### 2. 创建并导入数据库
 
-打开 [phpMyAdmin](http://localhost/phpmyadmin/)，创建一个数据库，库名可自定，例如 `clubasset_db`。选中该库，执行 [建表 SQL](server-deployment/database/schema.sql)。**这一个文件会创建全部 20 张表。** 如果最后一条查询返回管理员初始密码，请保存。
+打开 [phpMyAdmin](http://localhost/phpmyadmin/)，创建一个数据库，库名可自定，例如 `clubasset_db`。选中该库，执行 [建表 SQL](server-deployment/database/schema.sql)，再用 DBeaver 的原生脚本执行或 MySQL 命令行执行 [业务完整性迁移](server-deployment/database/migrations/20261129-business-integrity.sql)。建表后若返回初始管理员密码，请保存。
 
 ### 3. 配置并复制网站
 

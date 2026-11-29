@@ -72,8 +72,8 @@ function wf_create(array $input,array $ctx,array $batch): array {
   wf_need(($r['document']??'application')!=='execution'||$direct,'Cross-club requests require approval by the owning club.');
 
   $purpose=wf_text(wf_row($r,'用途'));$planned=$type==='borrow'?wf_time(wf_row($r,'计划归还时间'),true):null;
-  wf_query('INSERT INTO inventory_borrowing_and_issuance_requests(request_type,requester_member_id,lending_club_id,purpose,planned_return_at,approval_status,approver_member_id,decided_at) VALUES(?,?,?,?,?,?,?,?)',[$type==='borrow'?'loan':'issue',$member,$asset['club_id'],$purpose,$planned,$direct?'approved':'pending',$direct?$member:null,$direct?date('Y-m-d H:i:s'):null]);$id=(int)db()->lastInsertId();
-  wf_query('INSERT INTO inventory_borrowing_and_issuance_request_items(loan_request_id,asset_id,issuer_member_id,issued_at,condition_at_issue) VALUES(?,?,?,?,?)',[$id,$asset['asset_id'],$direct?$member:null,$direct?date('Y-m-d H:i:s'):null,$direct?'Intact':null]);$r['_loanItemId']=(int)db()->lastInsertId();
+  wf_query('INSERT INTO inventory_borrowing_and_issuance_requests(request_type,requester_member_id,lending_club_id,purpose,planned_return_at,approval_status,approver_member_id,decided_at) VALUES(?,?,?,?,?,?,?,CASE WHEN ?=1 THEN NOW() END)',[$type==='borrow'?'loan':'issue',$member,$asset['club_id'],$purpose,$planned,$direct?'approved':'pending',$direct?$member:null,(int)$direct]);$id=(int)db()->lastInsertId();
+  wf_query('INSERT INTO inventory_borrowing_and_issuance_request_items(loan_request_id,asset_id,issuer_member_id,issued_at,condition_at_issue) VALUES(?,?,?,CASE WHEN ?=1 THEN NOW() END,?)',[$id,$asset['asset_id'],$direct?$member:null,(int)$direct,$direct&&$type==='borrow'?'Intact':null]);$r['_loanItemId']=(int)db()->lastInsertId();
   $r['asset']=$asset['asset_id'];$r['lender']=$asset['club_name'];$r['_ownerClubId']=$asset['club_id'];$r['direct']=$direct;$r['document']=$direct?'execution':'application';$r['status']=$direct?($type==='borrow'?'已发放':'已领用'):'待审批';
   if($direct)wf_query('UPDATE club_inventory_units SET status=? WHERE asset_id=?',[$type==='borrow'?'on_loan':'issued',$asset['asset_id']]);$kind='inventory_borrowing_and_issuance_requests';
  }elseif($type==='purchase-request'){
@@ -82,13 +82,32 @@ function wf_create(array $input,array $ctx,array $batch): array {
  }elseif($type==='purchase'){
   $request=null;if($ctx['role']!=='leader'){$request=wf_required(wf_text($r['requestId']??'',80));wf_need($request['type']==='purchase-request'&&wf_own($request,$ctx)&&$request['status']==='已通过');wf_need(!wf_query('SELECT purchase_id FROM purchase_orders WHERE purchase_request_id=?',[$request['_entityId']])->fetchColumn(),'This application already has a purchase order.',409);}
   $lines=$r['lines']??[];wf_need(is_array($lines)&&count($lines)>=1&&count($lines)<=100,'Purchase lines are required.',422);
-  wf_query('INSERT INTO purchase_orders(purchased_on,buyer_member_id,purchase_request_id) VALUES(?,?,?)',[wf_date(wf_row($r,'采购日期')),$member,$request['_entityId']??null]);$id=(int)db()->lastInsertId();$sum=0;$units=0;$normalized=[];
-  foreach($lines as $line){$name=wf_text($line['name']??'',150);$qty=filter_var($line['units']??null,FILTER_VALIDATE_INT);wf_need($qty&&$qty<=9999,'Invalid purchased quantity.',422);$price=wf_money($line['unitPrice']??'');$consumption=match($line['kind']??''){'消耗品'=>'consumable','非消耗品'=>'non_consumable',default=>wf_fail('Invalid consumption type.')};
-   wf_query('INSERT INTO inventory_item_types(item_name,category,consumption_type,unit_of_measure,specification) VALUES(?,?,?,?,?)',[$name,'Purchased stock',$consumption,'piece',null]);$typeId=(int)db()->lastInsertId();wf_query('INSERT INTO purchase_order_items(purchase_id,item_type_id,quantity,unit_price) VALUES(?,?,?,?)',[$id,$typeId,$qty,$price]);$lineId=(int)db()->lastInsertId();$total=round($qty*(float)$price,2);$sum+=$total;$units+=$qty;$normalized[]=['name'=>$name,'units'=>$qty,'kind'=>$line['kind'],'unitPrice'=>(float)$price,'lineTotal'=>$total,'_lineId'=>$lineId,'_typeId'=>$typeId];
-  }$r['lines']=$normalized;$r['total']=round($sum,2);$r['units']=$units;$r['status']='已登记';$kind='purchase_orders';
+  $purchaseDate=wf_date(wf_row($r,'采购日期'));
+  $sum=0;$units=0;$normalized=[];
+  foreach(array_values($lines) as $index=>$line){
+   wf_need(is_array($line),'Invalid purchase line.',422);
+   $name=wf_text($line['name']??'',150);
+   $qty=filter_var($line['units']??null,FILTER_VALIDATE_INT);
+   wf_need($qty!==false&&$qty>=1&&$qty<=9999,'Purchase quantity must be an integer from 1 to 9999.',422);
+   $price=wf_money($line['unitPrice']??'');
+   $consumption=match($line['kind']??''){'消耗品'=>'consumable','非消耗品'=>'non_consumable',default=>wf_fail('Invalid consumption type.')};
+   wf_query('INSERT INTO inventory_item_types(item_name,category,consumption_type,unit_of_measure,specification) VALUES(?,?,?,?,?)',[$name,'Purchased stock',$consumption,'piece',null]);
+   $typeId=(int)db()->lastInsertId();
+   if($index===0){
+    wf_query('INSERT INTO purchase_orders(purchased_on,buyer_member_id,purchase_request_id,initial_item_type_id,initial_quantity,initial_unit_price) VALUES(?,?,?,?,?,?)',[$purchaseDate,$member,$request['_entityId']??null,$typeId,$qty,$price]);
+    $id=(int)db()->lastInsertId();
+    $lineId=(int)wf_query('SELECT purchase_line_id FROM purchase_order_items WHERE purchase_id=? AND is_initial_line=1',[$id])->fetchColumn();
+   }else{
+    wf_query('INSERT INTO purchase_order_items(purchase_id,item_type_id,quantity,unit_price) VALUES(?,?,?,?)',[$id,$typeId,$qty,$price]);
+    $lineId=(int)db()->lastInsertId();
+   }
+   $total=round($qty*(float)$price,2);$sum+=$total;$units+=$qty;
+   $normalized[]=['name'=>$name,'units'=>$qty,'kind'=>$line['kind'],'unitPrice'=>(float)$price,'lineTotal'=>$total,'_lineId'=>$lineId,'_typeId'=>$typeId];
+  }
+  $r['lines']=$normalized;$r['total']=round($sum,2);$r['units']=$units;$r['status']='已登记';$kind='purchase_orders';
  }elseif($type==='receipt'){
-  wf_need($ctx['role']==='inventory');$order=wf_required(wf_text($r['order']??'',80));wf_need($order['type']==='purchase'&&$order['_clubId']===$ctx['club']);$index=filter_var($r['lineIndex']??null,FILTER_VALIDATE_INT);wf_need($index!==false&&isset($order['lines'][$index]),'Choose a valid purchase line.',422);$line=$order['lines'][$index];$qty=filter_var($r['units']??null,FILTER_VALIDATE_INT);wf_need($qty&&$qty<=9999,'Invalid received quantity.',422);$lineId=(int)$line['_lineId'];
-  $already=(int)wf_query('SELECT COUNT(*) FROM club_inventory_units WHERE purchase_line_id=?',[$lineId])->fetchColumn();wf_need($already+$qty<=(int)$line['units'],'Received quantity exceeds the purchase line.',409);$location=wf_text(wf_row($r,'入库位置'),150);$stock=$r['stock']??[];wf_need(is_array($stock)&&count($stock)===$qty,'Received asset count does not match quantity.',422);$ids=[];$canonical=[];
+  wf_need($ctx['role']==='inventory');$order=wf_required(wf_text($r['order']??'',80));wf_need($order['type']==='purchase'&&$order['_clubId']===$ctx['club']);$index=filter_var($r['lineIndex']??null,FILTER_VALIDATE_INT);wf_need($index!==false&&isset($order['lines'][$index]),'Choose a valid purchase line.',422);$line=$order['lines'][$index];$qty=filter_var($r['units']??null,FILTER_VALIDATE_INT);wf_need($qty!==false&&$qty>=1&&$qty<=9999,'Invalid received quantity.',422);$lineId=(int)$line['_lineId'];
+  $currentLine=wf_receipt_line($lineId,(int)$order['_entityId']);wf_need($qty<=$currentLine['quantity']-$currentLine['received_quantity'],'Received quantity exceeds the purchase line.',409);$location=wf_text(wf_row($r,'入库位置'),150);$stock=$r['stock']??[];wf_need(is_array($stock)&&count($stock)===$qty,'Received asset count does not match quantity.',422);$ids=[];$canonical=[];
   foreach($stock as $item){$assetId=wf_text($item['id']??'',12);wf_need((bool)preg_match('/\A[A-Z]{2}[0-9]{4}[A-Z]{2}[0-9]{4}\z/',$assetId)&&substr($assetId,0,6)===$ctx['club']&&!isset($ids[$assetId]),'Invalid or duplicate asset ID.',422);$ids[$assetId]=true;
    $existing=wf_one('SELECT a.*,t.specification FROM club_inventory_units a JOIN inventory_item_types t ON t.item_type_id=a.item_type_id WHERE a.asset_id=? FOR UPDATE',[$assetId]);
    $origin='Receipt import '.hash('sha256',$ctx['club'].'|'.$r['id']).'; ';
@@ -120,7 +139,7 @@ function wf_create(array $input,array $ctx,array $batch): array {
   $fund=wf_base(['id'=>'FT-'.substr($r['id'],0,48).'-SA'.$id,'type'=>'fund','saleId'=>$r['id'],'status'=>'已登记','rows'=>[['方向','收入'],['收支类别','出售收入'],['实际收付金额',$amount],['摘要',$summary],['关联出售单',$r['id']]]],$ctx);
   wf_store($fund,'club_fund_transactions',$fundId,$ctx);return $r;
  }elseif($type==='reimburse'){
-  $order=wf_required(wf_text($r['order']??'',80));wf_need($order['type']==='purchase'&&wf_own($order,$ctx));$amount=wf_money(wf_row($r,'申请金额'));wf_need((float)$amount<=(float)$order['total'],'Reimbursement exceeds the purchase total.',422);
+  $order=wf_required(wf_text($r['order']??'',80));wf_need($order['type']==='purchase'&&wf_own($order,$ctx));$amount=wf_money(wf_row($r,'申请金额'));wf_need((float)$amount>0&&(float)$amount<=(float)$order['total'],'Reimbursement exceeds the purchase total.',422);
   $existing=wf_one('SELECT * FROM purchase_reimbursement_requests WHERE purchase_id=? FOR UPDATE',[$order['_entityId']]);
   if($existing){wf_need($existing['status']==='returned_for_revision','This purchase already has a reimbursement.',409);$id=(int)$existing['reimbursement_id'];wf_query("UPDATE purchase_reimbursement_requests SET requested_amount=?,status='pending_review',submitted_at=NOW(),reviewer_member_id=NULL,reviewed_at=NULL,review_notes=NULL WHERE reimbursement_id=?",[$amount,$id]);}
   else {wf_query('INSERT INTO purchase_reimbursement_requests(purchase_id,requested_amount) VALUES(?,?)',[$order['_entityId'],$amount]);$id=(int)db()->lastInsertId();}
@@ -141,8 +160,8 @@ function wf_create(array $input,array $ctx,array $batch): array {
  }elseif($type==='fund'){
   $derived=!empty($r['repairId']);$repair=$derived?wf_required($r['repairId']):null;$reimburseRef=wf_row($r,'报销来源','');$reimburse=$reimburseRef?wf_required($reimburseRef):null;
   if($repair){wf_need($ctx['role']==='inventory'&&$repair['type']==='repair'&&in_array($repair['status'],['已修复','维修失败'],true)&&$repair['_ownerClubId']===$ctx['club']);$amount=wf_money($repair['repairCost']??0);$category='repair_expense';wf_need(!wf_query('SELECT fund_transaction_id FROM club_fund_transactions WHERE maintenance_order_id=?',[$repair['_entityId']])->fetchColumn(),'Repair cost already recorded.',409);}
-  elseif($reimburse){wf_need($ctx['role']==='finance'&&$reimburse['type']==='reimburse'&&$reimburse['status']==='已付款'&&$reimburse['_clubId']===$ctx['club']);$amount=wf_money(wf_row($reimburse,'申请金额'));$category='purchase_expense';wf_need(!wf_query('SELECT fund_transaction_id FROM club_fund_transactions WHERE reimbursement_id=?',[$reimburse['_entityId']])->fetchColumn(),'Payment already recorded.',409);}
-  else {wf_need($ctx['role']==='finance');$amount=wf_money(wf_row($r,'实际收付金额'));$direction=wf_row($r,'方向');wf_need(in_array($direction,['收入','支出'],true),'Invalid fund direction.',422);$label=wf_row($r,'收支类别');$category=match($label){'学校拨款','学校经费'=>'school_funding','出售收入'=>'sale_income','采购支出','采购报销'=>'purchase_expense','维修支出'=>'repair_expense',default=>$direction==='收入'?'activity_income':'activity_expense'};}
+  elseif($reimburse){wf_need($ctx['role']==='finance'&&$reimburse['type']==='reimburse'&&$reimburse['status']==='已付款'&&$reimburse['_clubId']===$ctx['club']);$payment=wf_one('SELECT requested_amount,status FROM purchase_reimbursement_requests WHERE reimbursement_id=? FOR UPDATE',[$reimburse['_entityId']]);wf_need(($payment['status']??null)==='pending_payment','Payment is already recorded or is no longer pending.',409);$amount=wf_money($payment['requested_amount']);$category='purchase_expense';}
+  else {wf_need($ctx['role']==='finance');$amount=wf_money(wf_row($r,'实际收付金额'));$direction=wf_row($r,'方向');wf_need(in_array($direction,['收入','支出'],true),'Invalid fund direction.',422);$label=wf_row($r,'收支类别');$category=match($label){'学校拨款','学校经费'=>'school_funding','出售收入'=>'sale_income','采购支出','采购报销'=>'purchase_expense','维修支出'=>'repair_expense',default=>$direction==='收入'?'activity_income':'activity_expense'};wf_need($category!=='purchase_expense','Confirm procurement payment on its reimbursement document.',422);}
   $summary=wf_text(wf_row($r,'摘要','Expense'),255);$r['rows']=[['方向',in_array($category,['school_funding','activity_income','sale_income'],true)?'收入':'支出'],['收支类别',$repair?'维修支出':($reimburse?'采购报销':wf_row($r,'收支类别'))],['实际收付金额',$amount],['摘要',$summary]];if($repair)$r['rows'][]=['关联维修工单',$repair['id']];if($reimburse)$r['rows'][]=['报销来源',$reimburse['id']];
   wf_query('INSERT INTO club_fund_transactions(club_id,category,amount,recorded_by_user_id,summary,reimbursement_id,maintenance_order_id) VALUES(?,?,?,?,?,?,?)',[$ctx['club'],$category,$amount,$ctx['uid'],$summary,$reimburse['_entityId']??null,$repair['_entityId']??null]);$id=(int)db()->lastInsertId();$r['status']='已登记';$kind='club_fund_transactions';
  }else wf_fail('Unsupported document type.');
@@ -165,7 +184,7 @@ function wf_update(array $input,array $old,array $ctx): array {
   $item=wf_one('SELECT * FROM inventory_borrowing_and_issuance_request_items WHERE loan_item_id=? FOR UPDATE',[$old['_loanItemId']]);wf_need($item!==null,'Loan detail not found.',404);
   if($previous==='待发放'&&in_array($next,['已发放','已领用'],true)){
    wf_need($owner&&$ctx['role']==='inventory');wf_need($next===($type==='borrow'?'已发放':'已领用'),'Invalid handover type.',422);$request=wf_one('SELECT approval_status FROM inventory_borrowing_and_issuance_requests WHERE loan_request_id=? FOR UPDATE',[$id]);wf_need(($request['approval_status']??'')==='approved','Application must be approved before handover.',409);
-   $asset=wf_asset($old['asset']);wf_free($asset,$id);wf_need($item['issued_at']===null,'This item has already been issued.',409);wf_query("UPDATE inventory_borrowing_and_issuance_request_items SET issuer_member_id=?,issued_at=NOW(),condition_at_issue='Intact' WHERE loan_item_id=?",[$member,$item['loan_item_id']]);wf_query('UPDATE club_inventory_units SET status=? WHERE asset_id=?',[$type==='borrow'?'on_loan':'issued',$old['asset']]);
+   $asset=wf_asset($old['asset']);wf_free($asset,$id);wf_need($item['issued_at']===null,'This item has already been issued.',409);wf_query('UPDATE inventory_borrowing_and_issuance_request_items SET issuer_member_id=?,issued_at=NOW(),condition_at_issue=? WHERE loan_item_id=?',[$member,$type==='borrow'?'Intact':null,$item['loan_item_id']]);wf_query('UPDATE club_inventory_units SET status=? WHERE asset_id=?',[$type==='borrow'?'on_loan':'issued',$old['asset']]);
   }elseif($type==='borrow'&&in_array($previous,['已发放','已报损待确认'],true)&&$next==='待归还验收'){
    wf_need($own);
    wf_need($item['issued_at']!==null&&$item['returned_at']===null,'Only an outstanding loan can be submitted for return.',409);
@@ -217,9 +236,8 @@ function wf_update(array $input,array $old,array $ctx): array {
     $next=$report['status']==='已损坏'?'已损坏':'已报损待确认';
    }
 
-   $returnedAt=$condition==='lost'?null:date('Y-m-d H:i:s');
-   wf_query('UPDATE inventory_borrowing_and_issuance_request_items SET returned_at=?,inspector_member_id=?,return_inspection_status=?,return_inspected_at=NOW(),return_inspection_notes=? WHERE loan_item_id=?',[$returnedAt,$member,$condition,$r['returnInspectionNotes'],$item['loan_item_id']]);
-   if($returnedAt===null)unset($r['returnedAtIso']);else $r['returnedAtIso']=$r['returnVerifiedAt'];
+   wf_query('UPDATE inventory_borrowing_and_issuance_request_items SET returned_at=CASE WHEN ?=1 THEN NOW() END,inspector_member_id=?,return_inspection_status=?,return_inspected_at=NOW(),return_inspection_notes=? WHERE loan_item_id=?',[(int)($condition!=='lost'),$member,$condition,$r['returnInspectionNotes'],$item['loan_item_id']]);
+   if($condition==='lost')unset($r['returnedAtIso']);else $r['returnedAtIso']=$r['returnVerifiedAt'];
   }else wf_fail('Invalid loan/issue transition.',409);
  }elseif($type==='purchase-request'){
   wf_need($previous==='待审批','Purchase request is no longer pending.',409);wf_need($next==='已撤回'?$own:($same&&$ctx['role']==='leader'));wf_need(in_array($next,['已通过','已驳回','已撤回'],true),'Invalid purchase approval.',422);
@@ -245,7 +263,13 @@ function wf_update(array $input,array $old,array $ctx): array {
  }elseif($type==='reimburse'){
   if($previous==='待审核'&&$next==='已撤回'){wf_need($own);$status='returned_for_revision';}
   elseif($previous==='待审核'&&in_array($next,['待付款','已驳回'],true)){wf_need($same&&$ctx['role']==='finance');$status=$next==='待付款'?'pending_payment':'returned_for_revision';}
-  elseif($previous==='待付款'&&$next==='已付款'){wf_need($same&&$ctx['role']==='finance');$status='paid';}
+  elseif($previous==='待付款'&&$next==='已付款'){
+   wf_need($same&&$ctx['role']==='finance');
+   $payment=wf_one('SELECT status FROM purchase_reimbursement_requests WHERE reimbursement_id=? FOR UPDATE',[$id]);
+   wf_need(($payment['status']??null)==='pending_payment','Payment is already recorded or is no longer pending.',409);
+   // The linked fund insert marks the reimbursement paid. Batch validation requires both records.
+   $r['status']=$next;return wf_store($r,$old['_entityKind'],$id,$ctx,$old);
+  }
   else wf_fail('Invalid reimbursement transition.',409);
   wf_query('UPDATE purchase_reimbursement_requests SET status=?,reviewer_member_id=?,reviewed_at=NOW(),review_notes=? WHERE reimbursement_id=?',[$status,$member,$next==='已撤回'?'Withdrawn by requester':$reason,$id]);
  }else wf_fail('This document cannot be changed.',409);
@@ -267,7 +291,7 @@ function wf_validate_batch(array $before,array $after): void {
    // A repaired item closes the linked borrowing detail and retains its return and inspector.
    if($report['status']==='已修复'&&!empty($report['_loanItemId']))wf_query("UPDATE inventory_borrowing_and_issuance_request_items SET return_inspection_status='intact' WHERE loan_item_id=?",[$report['_loanItemId']]);
   }
-  if($r['type']==='reimburse'&&$r['status']==='已付款'&&$old['status']==='待付款')wf_need((bool)wf_query('SELECT fund_transaction_id FROM club_fund_transactions WHERE reimbursement_id=?',[$r['_entityId']])->fetchColumn(),'A paid reimbursement must have its expense transaction.',422);
+  if($r['type']==='reimburse'&&$r['status']==='已付款'&&($old['status']??null)==='待付款')wf_need((bool)wf_query("SELECT f.fund_transaction_id FROM club_fund_transactions f JOIN purchase_reimbursement_requests p USING (reimbursement_id) WHERE f.reimbursement_id=? AND p.status='paid'",[$r['_entityId']])->fetchColumn(),'A paid reimbursement must have its expense transaction.',422);
  }
 }
 function wf_sync_damage_loans(array $report,array $ctx): void {
@@ -287,13 +311,27 @@ function wf_list(array $ctx): array {
   foreach($r['_events']??[] as $event)if(array_filter($event['targets']??[],fn($target)=>(string)($target['actorId']??'')===(string)$ctx['uid']&&($target['club']??'')===$ctx['club_name']))$events[]=$event;
   unset($r['_events']);
   if(!in_array($ctx['role'],['leader','inventory','finance'],true)){foreach($r['stock']??[] as $i=>$stock)$r['stock'][$i]['location']='—';foreach($r['rows'] as $i=>$field)if(in_array($field[0],['入库位置','存放位置'],true))$r['rows'][$i][1]='—';}
+  if($r['type']==='purchase'){
+   $counts=wf_query('SELECT purchase_line_id,quantity,received_quantity FROM purchase_order_items WHERE purchase_id=?',[$r['_entityId']])->fetchAll(PDO::FETCH_ASSOC|PDO::FETCH_UNIQUE);
+   foreach($r['lines'] as &$line){
+    $count=$counts[$line['_lineId']]??null;
+    $line['remainingUnits']=$count?max(0,(int)$count['quantity']-(int)$count['received_quantity']):0;
+   }unset($line);
+  }
   if($r['type']==='reimburse'){
-   $r['images']=[];$r['invoices']=[];$query='SELECT invoice_id,invoice_number,invoiced_on,amount,attachment FROM reimbursement_invoices WHERE reimbursement_id=?';$values=[$r['_entityId']];
+   $entity=wf_one('SELECT status,invoice_revision,requested_amount FROM purchase_reimbursement_requests WHERE reimbursement_id=?',[$r['_entityId']]);
+   if(($r['status']??null)==='待付款'&&($entity['status']??null)==='paid')$r['status']='已付款';
+   $r['invoiceReady']=false;$r['images']=[];$r['invoices']=[];$query='SELECT invoice_id,invoice_number,invoiced_on,amount,attachment FROM reimbursement_invoices WHERE reimbursement_id=?';$values=[$r['_entityId']];
    if(!empty($r['invoiceIds'])){$query.=' AND invoice_id IN ('.implode(',',array_fill(0,count($r['invoiceIds']),'?')).')';$values=[...$values,...$r['invoiceIds']];}
+   elseif($entity){$query.=' AND invoice_revision=?';$values[]=$entity['invoice_revision'];}
+   $invoiceTotal=0;$invoiceInvalid=false;
    foreach(wf_query($query.' ORDER BY invoice_id',$values)->fetchAll() as $invoice){
+    $invoiceTotal+=(int)round((float)$invoice['amount']*100);
+    $invoiceInvalid=$invoiceInvalid||$invoice['attachment']===''||(float)$invoice['amount']<=0;
     $mime=(new finfo(FILEINFO_MIME_TYPE))->buffer($invoice['attachment']);$r['images'][]=in_array($mime,['image/png','image/jpeg','image/webp'],true)?'data:'.$mime.';base64,'.base64_encode($invoice['attachment']):null;
     $r['invoices'][]=['invoiceId'=>(int)$invoice['invoice_id'],'invoiceNumber'=>$invoice['invoice_number'],'invoicedOn'=>$invoice['invoiced_on'],'amount'=>(float)$invoice['amount']];
    }
+   $r['invoiceReady']=$entity&&$r['invoices']&&!$invoiceInvalid&&$invoiceTotal===(int)round((float)$entity['requested_amount']*100);
   }
 
   if($r['type']==='borrow'&&($r['document']??'')==='execution'&&!empty($r['_loanItemId'])){
@@ -311,11 +349,34 @@ function wf_asset_suffix(int $number): string {
  wf_need($number>=1&&$number<=6759999,'Asset ID capacity exceeded.',409);
  $letters=intdiv($number,10000);return chr(65+intdiv($letters,26)).chr(65+$letters%26).str_pad((string)($number%10000),4,'0',STR_PAD_LEFT);
 }
+function wf_receipt_line(int $lineId,int $purchaseId): array {
+ $line=wf_one('SELECT quantity,received_quantity FROM purchase_order_items WHERE purchase_line_id=? AND purchase_id=? FOR UPDATE',[$lineId,$purchaseId]);
+ wf_need($line!==null,'The selected purchase line is unavailable.',409);
+ return $line;
+}
 function wf_receive_full_order(array $r,array $ctx): array {
  wf_need($ctx['role']==='inventory');$order=wf_required(wf_text($r['order']??'',80));wf_need($order['type']==='purchase'&&$order['_clubId']===$ctx['club']);$location=wf_text(wf_row($r,'入库位置'),150);
  $selection=$r['selectedLineIndexes']??null;
  if($selection!==null){wf_need(is_array($selection)&&count($selection)>0&&count($selection)<=count($order['lines']),'Select valid purchase lines.',422);$unique=[];foreach($selection as $index){wf_need(is_int($index)&&isset($order['lines'][$index])&&!isset($unique[$index]),'Invalid or duplicate purchase line.',422);$unique[$index]=true;}$selection=$unique;}
- $remaining=[];$total=0;foreach($order['lines'] as $index=>$line){if($selection!==null&&!isset($selection[$index]))continue;$received=(int)wf_query('SELECT COUNT(*) FROM club_inventory_units WHERE purchase_line_id=?',[$line['_lineId']])->fetchColumn();$qty=max(0,(int)$line['units']-$received);if($selection!==null)wf_need($qty>0,'A selected purchase line has already been received.',409);if($qty){$remaining[]=['lineIndex'=>$index,'units'=>$qty,'line'=>$line];$total+=$qty;}}
+ $preview=null;
+ if(isset($r['receiptLines'])){
+  wf_need(is_array($r['receiptLines']),'Invalid receipt preview.',422);$preview=[];
+  foreach($r['receiptLines'] as $entry){
+   wf_need(is_array($entry)&&is_int($entry['lineIndex']??null)&&is_int($entry['units']??null),'Invalid receipt preview.',422);
+   $preview[$entry['lineIndex']]=$entry['units'];
+  }
+ }
+ $remaining=[];$total=0;
+ foreach($order['lines'] as $index=>$line){
+  if($selection!==null&&!isset($selection[$index]))continue;
+  $currentLine=wf_receipt_line((int)$line['_lineId'],(int)$order['_entityId']);
+  $qty=(int)$currentLine['quantity']-(int)$currentLine['received_quantity'];
+  if($selection!==null)wf_need($qty>0,'A selected purchase line has already been received.',409);
+  if($qty){
+   wf_need($preview===null||($preview[$index]??null)===$qty,'The remaining quantity changed. Review the receipt again.',409);
+   $remaining[]=['lineIndex'=>$index,'units'=>$qty,'line'=>$line];$total+=$qty;
+  }
+ }
  wf_need($total>0,'This purchase order has already been fully received.',409);wf_need($total<=6759999,'Asset ID capacity exceeded.',422);
  $used=array_fill_keys(wf_query('SELECT asset_id FROM club_inventory_units WHERE club_id=?',[$ctx['club']])->fetchAll(PDO::FETCH_COLUMN),true);$stock=[];$counter=1;$r['receiptLines']=[];$r['rows']=[['采购单号',$order['id']],['入库位置',$location]];
  foreach($remaining as $entry){$line=$entry['line'];$r['receiptLines'][]=['lineIndex'=>$entry['lineIndex'],'units'=>$entry['units']];$r['rows'][]=['入库明细 '.($entry['lineIndex']+1),$line['name'].' × '.$entry['units']];

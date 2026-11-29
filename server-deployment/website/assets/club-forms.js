@@ -286,10 +286,14 @@
   }
   function assetSuffix(number){if(!Number.isSafeInteger(number)||number<1||number>6759999)throw Error('资产编号容量不足。');const letters=Math.floor(number/10000);return String.fromCharCode(65+Math.floor(letters/26),65+letters%26)+String(number%10000).padStart(4,'0');}
   function receivedUnits(order,index){return records.filter(r=>r.type==='receipt'&&r.order===order).reduce((sum,r)=>sum+(r.fullOrder?(r.receiptLines||[]).filter(line=>line.lineIndex===index).reduce((n,line)=>n+line.units,0):(r.lineIndex===index?r.units:0)),0);}
+  function remainingUnits(order,index) {
+    const line=order.lines[index];
+    return line.remainingUnits ?? Math.max(0,line.units-receivedUnits(order.id,index));
+  }
   function orders(type) {
     return records.filter(r => r.type === 'purchase')
       .filter(r => r.club === club && (type !== 'reimburse' || isActor(r)))
-      .filter(r=>type!=='receipt'||r.lines?.some((line,index)=>line.units>receivedUnits(r.id,index)));
+      .filter(r=>type!=='receipt'||r.lines?.some((line,index)=>remainingUnits(r,index)>0));
   }
   function availableReimbursementOrders() {
     return orders('reimburse').filter(order=>!records.some(r=>
@@ -304,7 +308,7 @@
   function validReimbursement(record) {
     const amount=rowValue(record,'申请金额');
     const limit=reimbursementLimit(record);
-    return amount!==undefined && Number.isFinite(Number(amount)) && Number(amount)>=0 &&
+    return amount!==undefined && Number.isFinite(Number(amount)) && Number(amount)>0 &&
       limit!==null && cents(amount)<=cents(limit);
   }
   const starterStock = [
@@ -1144,22 +1148,29 @@
           await changeRecord(record,current=>current.type==='reimburse' && current.club===club && recordStatus(current)==='待审核',current=>{current.status='已驳回';current.rejectionReason=result.reason;current.rows=current.rows.filter(([key])=>key!=='驳回理由');current.rows.push(['驳回理由',result.reason]);});
         });body.append(reject);
       }
-      if (canReview(record) && !validReimbursement(record)) {
-        body.append(create('p','text-danger','报销金额超过采购单总额，或无法核对采购单，不能审核或付款。'));
+      const canAdvance=validReimbursement(record)&&record.invoiceReady===true;
+      if (canReview(record) && !canAdvance) {
+        body.append(create('p','text-danger',validReimbursement(record)
+          ?'本次报销的发票或附件不齐，或发票合计与申请金额不符。'
+          :'报销金额无效，或无法核对采购单。'));
       }
-      if (canReview(record) && validReimbursement(record)) {
+      if (canReview(record) && canAdvance) {
         const awaiting = record.status === '待付款';
         const advance=action(awaiting?'确认实际付款并记账':'审核通过','btn btn-outline-primary me-2 d-print-none');
         advance.addEventListener('click',async()=>{
-          if (awaiting && !await confirmDetails('确认实际付款并记账',[
-            ['报销来源',record.id],['收支类别','采购报销'],['实际收付金额','¥'+Number(rowValue(record,'申请金额')).toFixed(2)]
-          ])) return;
-          await changeRecord(record,current=>canReview(current) && validReimbursement(current) &&
-            recordStatus(current)===(awaiting?'待付款':'待审核'),current=>{
-            current.status=awaiting?'已付款':'待付款';
-            if (awaiting) records.push({id:'FT-'+current.id,actor,actorId,club,type:'fund',date:new Date().toLocaleString('zh-CN'),
-              rows:[['方向','支出'],['收支类别','采购报销'],['实际收付金额',rowValue(current,'申请金额')],['报销来源',current.id]]});
-          });
+          if(advance.disabled)return;
+          advance.disabled=true;
+          try {
+            if (awaiting && !await confirmDetails('确认实际付款并记账',[
+              ['报销来源',record.id],['收支类别','采购报销'],['实际收付金额','¥'+Number(rowValue(record,'申请金额')).toFixed(2)]
+            ])) return;
+            await changeRecord(record,current=>canReview(current) && validReimbursement(current) &&
+              current.invoiceReady===true && recordStatus(current)===(awaiting?'待付款':'待审核'),current=>{
+              current.status=awaiting?'已付款':'待付款';
+              if (awaiting) records.push({id:'FT-'+current.id,actor,actorId,club,type:'fund',date:new Date().toLocaleString('zh-CN'),
+                rows:[['方向','支出'],['收支类别','采购报销'],['实际收付金额',rowValue(current,'申请金额')],['报销来源',current.id]]});
+            });
+          } finally { advance.disabled=false; }
         });
         body.append(advance);
       }
@@ -1335,7 +1346,7 @@
     const refresh=()=>{const n=checks.filter(c=>c.input.checked).length;all.checked=checks.length>0&&n===checks.length;all.indeterminate=n>0&&n<checks.length;};
     for(const order of choices){
       const section=create('section','border rounded p-3 mb-3');section.append(create('h3','h4 mb-3',order.id+' · '+order.actor));
-      order.lines.forEach((line,index)=>{const remaining=Math.max(0,line.units-receivedUnits(order.id,index));if(!remaining)return;
+      order.lines.forEach((line,index)=>{const remaining=remainingUnits(order,index);if(!remaining)return;
         const label=create('label','form-check border rounded p-3 ps-5 mb-2'),input=create('input','form-check-input');input.type='checkbox';input.value=order.id+':'+index;
         const content=create('span','form-check-label d-block');content.append(create('strong','d-block',line.name),create('span','text-secondary small',line.kind+' · × '+remaining));
         label.append(input,content);section.append(label);checks.push({input,order,lineIndex:index,remaining});input.addEventListener('change',refresh);
@@ -1358,7 +1369,7 @@
         return selected.map(orderId=>{
           const order=orders('receipt').find(r=>r.id===orderId);if(!order)throw Error('采购单 '+orderId+' 已入库或已更新，请重新选择。');
           const chosen=selectedChecks.filter(c=>c.order.id===orderId),selectedLineIndexes=chosen.map(c=>c.lineIndex);const receiptLines=[],stock=[],rows=[['采购单号',orderId],['入库位置',location]];let units=0;
-          order.lines.forEach((line,index)=>{if(!selectedLineIndexes.includes(index))return;const count=Math.max(0,line.units-receivedUnits(orderId,index));if(!count||count!==chosen.find(c=>c.lineIndex===index).remaining)throw Error('所选明细已更新，请返回重新选择。');units+=count;receiptLines.push({lineIndex:index,units:count});rows.push(['入库明细 '+(index+1),line.name+' × '+count]);
+          order.lines.forEach((line,index)=>{if(!selectedLineIndexes.includes(index))return;const count=remainingUnits(order,index);if(!count||count!==chosen.find(c=>c.lineIndex===index).remaining)throw Error('所选明细已更新，请返回重新选择。');units+=count;receiptLines.push({lineIndex:index,units:count});rows.push(['入库明细 '+(index+1),line.name+' × '+count]);
             for(let i=0;i<count;i++){let id;do{id=clubId+assetSuffix(sequence++);}while(ids.has(id));ids.add(id);stock.push({id,club,name:line.name,kind:line.kind,location,lineIndex:index});}
           });
           let id;do{id='IN-'+(stamp++).toString(36).toUpperCase();}while(records.some(r=>r.id===id));
@@ -1437,6 +1448,9 @@
       });
     }
     const items = [];
+    if(type==='fund'){
+      formContent.append(create('p','text-secondary small','采购报销请在对应报销单确认付款。'));
+    }
     if (type === 'purchase') {
       const lineHeader=create('div','d-flex align-items-center justify-content-between gap-3 mb-3');
       lineHeader.append(create('h3','h3 mb-0','采购明细列表'));
@@ -1462,6 +1476,7 @@
           row.querySelector('[data-line-subtotal]').textContent='¥'+(value/100).toFixed(2);
           row.querySelector('[data-remove-line]').disabled=items.length===1;
         });
+        add.disabled=items.length>=100;
         countValue.textContent=String(items.length);totalValue.textContent='¥'+(sum/100).toFixed(2);
       };
       const addLine = () => {
@@ -1470,7 +1485,7 @@
           const [,input] = field(key,kind,kind==='kind'?[['非消耗品','非消耗品'],['消耗品','消耗品']]:[]);input.classList.remove('mt-1');return input;
         });
         name.placeholder='品目';name.style.minWidth='180px';kind.style.minWidth='165px';quantity.style.width='90px';price.style.width='125px';
-        quantity.value='1';price.value='0.00';kind.value='非消耗品';
+        quantity.max='9999';quantity.value='1';price.value='0.00';kind.value='非消耗品';
         for(const input of [name,kind,quantity,price]){const cell=create('td');cell.append(input);row.append(cell);input.addEventListener('input',refresh);input.addEventListener('change',refresh);}
         const subtotal=create('td','fw-medium text-nowrap');subtotal.dataset.lineSubtotal='';row.append(subtotal);
         const cell=create('td'),remove=action('','btn btn-ghost-danger btn-icon');remove.dataset.removeLine='';remove.setAttribute('aria-label','删除明细');
@@ -1512,6 +1527,9 @@
       const order=values.get('采购单号');
       const requestId=values.get('已通过的本人采购申请');
       function prepareRecord(allocateStock=false) {
+        if(type==='fund'&&['采购支出','采购报销'].includes(values.get('收支类别')?.trim())){
+          throw Error('采购报销请在对应报销单确认付款。');
+        }
         const rows=Array.from(values,([key,value])=>[key,value]);
         let units=0, total=0, lineIndex=null;
         const lines=[];
@@ -1540,10 +1558,11 @@
         if (selectedAsset) rows.splice(1,0,['物品名称',selectedAsset.name]);
         if (type==='purchase') {
           if (role!=='leader' && !approvedRequests().some(r=>r.id===requestId)) throw Error('需要本人已获批且尚未登记的采购申请。');
+          if(!purchaseItems.length || purchaseItems.length>100)throw Error('采购单须有 1 至 100 条明细。');
           let totalCents=0;
           for (const [i,[name,quantity,price,kind]] of purchaseItems.entries()) {
             const count=Number(quantity),unitPrice=Number(price);
-            if(!name.trim() || !Number.isSafeInteger(count) || count<1 || !Number.isFinite(unitPrice) || unitPrice<0 || Math.abs(unitPrice*100-cents(unitPrice))>0.000001)throw Error('请检查采购明细的名称、数量和单价。');
+            if(!name.trim() || !Number.isSafeInteger(count) || count<1 || count>9999 || !Number.isFinite(unitPrice) || unitPrice<0 || Math.abs(unitPrice*100-cents(unitPrice))>0.000001)throw Error('请检查采购明细。每行数量须为 1 至 9999 的整数，单价须为非负金额。');
             units+=count;totalCents+=count*cents(unitPrice);
             lines.push({name:name.trim(),units:count,kind,unitPrice,lineTotal:count*cents(unitPrice)/100});
             rows.push(['采购明细 '+(i+1),name.trim()+' × '+quantity+' @ ¥'+unitPrice.toFixed(2)+' · '+kind]);

@@ -2,6 +2,11 @@
   const words={
     '待确认':'Awaiting Confirmation','返回修改':'Back to Edit','请检查此字段：':'Check this field: ','请填写：':'Enter: ',
     '关联借用单已更新，请重新核对单据信息。':'The related loan has changed. Review the document details again.',
+    '本次报销的发票或附件不齐，或发票合计与申请金额不符。':'This submission has missing invoice evidence or an invoice total that differs from the claim.',
+    '报销金额无效，或无法核对采购单。':'The reimbursement amount is invalid or the purchase order could not be verified.',
+    '采购报销请在对应报销单确认付款。':'Confirm payment on the corresponding reimbursement request.',
+    '采购单须有 1 至 100 条明细。':'A purchase order needs 1 to 100 line items.',
+    '请检查采购明细。每行数量须为 1 至 9999 的整数，单价须为非负金额。':'Check the line items. Enter a whole quantity from 1 to 9999 and a nonnegative unit price on each line.',
     '核对单据信息':'Review Document Details','确认提交':'Confirm Submission','撤回申请':'Withdraw Application','确认撤回':'Confirm Withdrawal','已撤回':'Withdrawn','撤回人':'Withdrawn By','撤回时间':'Withdrawal Time','撤回原因（可选）':'Withdrawal Reason (Optional)','撤回原因':'Withdrawal Reason','撤回后将停止审批，原单据会保留。':'Withdrawal closes this request and keeps the original document in your history.','重新申请':'Apply Again','单据状态已更新，本次操作未执行。':'This document has changed. Your action was not applied.',
     '目前没有可提交报销的采购单。':'No purchase orders are available for reimbursement.','该采购单已有报销单，或已不可用。':'This purchase order already has a reimbursement request or is no longer available.','本次单据未保存，请检查浏览器存储后重试。':'The document was not saved. Check browser storage and try again.','请选择有效的采购明细。':'Select a valid purchase item.','将沿用原发票附件，也可选择新图片替换。':'The original invoices will be reused unless you select replacement images.','附件数量':'Number of Attachments','确认生成借领单':'Confirm Loan or Supply Order','确认报损信息':'Confirm Damage or Loss Details','确认维修结果':'Confirm Repair Result',
     '借用申请单':'Borrowing Application','耗材领用申请单':'Supply Application','采购申请单':'Purchase Application','采购单':'Purchase Order','入库单':'Receiving Note','报销单':'Reimbursement Request','维修工单':'Repair Order','出售记录':'Sale Records','经费流水':'Fund Transactions','借用单':'Loan Order','领用单':'Supply Order',

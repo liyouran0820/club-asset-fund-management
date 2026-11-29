@@ -9,6 +9,10 @@ try{
  $missing=array_values(array_diff($required,$tables));echo 'Connected database: '.$pdo->query('SELECT DATABASE()')->fetchColumn().PHP_EOL;
  if($missing){fwrite(STDERR,'Missing tables: '.implode(', ',$missing).PHP_EOL);exit(1);}
  echo 'Required tables present: 20'.PHP_EOL;
+ if(!in_array('club_business_integrity_version',$tables,true)){
+  fwrite(STDERR,'Apply database/migrations/20261129-business-integrity.sql before using website workflows.'.PHP_EOL);exit(1);
+ }
+ echo 'Business integrity migration: '.$pdo->query('SELECT revision FROM club_business_integrity_version')->fetchColumn().PHP_EOL;
  echo 'Clubs: '.$pdo->query('SELECT COUNT(*) FROM student_clubs')->fetchColumn().PHP_EOL;
  echo 'Read-only connection check passed. No data was changed.'.PHP_EOL;
 }catch(Throwable $error){fwrite(STDERR,'Connection check failed. Verify api/config.php or CLUB_DB_* variables, MySQL service, permissions and server logs.'.PHP_EOL);exit(1);}
