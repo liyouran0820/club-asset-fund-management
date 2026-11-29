@@ -71,9 +71,7 @@ ALTER TABLE purchase_orders
 
 ALTER TABLE purchase_order_items
     ADD COLUMN is_initial_line TINYINT UNSIGNED NOT NULL DEFAULT 0,
-    ADD COLUMN received_quantity INT UNSIGNED NOT NULL DEFAULT 0,
-    ADD CONSTRAINT chk_purchase_quantity_positive CHECK (quantity > 0),
-    ADD CONSTRAINT chk_purchase_received_quantity CHECK (received_quantity <= quantity);
+    ADD COLUMN received_quantity INT UNSIGNED NOT NULL DEFAULT 0;
 
 UPDATE purchase_order_items i
 JOIN (SELECT purchase_id, MIN(purchase_line_id) AS first_line_id FROM purchase_order_items GROUP BY purchase_id) p
@@ -215,11 +213,22 @@ BEGIN
 END$$
 
 CREATE TRIGGER club_purchase_lines_bi BEFORE INSERT ON purchase_order_items FOR EACH ROW
-    SET NEW.received_quantity = 0$$
+BEGIN
+    IF COALESCE(NEW.quantity, 0) <= 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Purchase quantity must be greater than zero.';
+    END IF;
+    SET NEW.received_quantity = 0;
+END$$
 
 CREATE TRIGGER club_purchase_lines_bu BEFORE UPDATE ON purchase_order_items FOR EACH ROW
 BEGIN
     DECLARE actual_units INT;
+    IF COALESCE(NEW.quantity, 0) <= 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Purchase quantity must be greater than zero.';
+    END IF;
+    IF NEW.received_quantity > NEW.quantity THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Purchase quantity cannot be lower than received quantity.';
+    END IF;
     IF NEW.purchase_id <> OLD.purchase_id OR NEW.is_initial_line <> OLD.is_initial_line THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A purchase line cannot be moved to another order or change its initial-line flag.';
     END IF;

@@ -31,12 +31,12 @@ return [
 
 ## 3. 导入或核对数据库
 
-**已有数据库通过 DBeaver 升级**
+**已有数据库升级**
 
-1. 暂停网站的业务写入，用有建表、索引、触发器、视图和存储过程权限的数据库账号连接。先备份现有库，备份包含数据、表结构和触发器。用 `SELECT DATABASE(), VERSION();` 核对当前库名和版本。MySQL 需为 8.0.16 或以上版本，本次本地验收使用 MariaDB 11.4。
+1. 暂停网站的业务写入，用有建表、索引、触发器、视图和存储过程权限的数据库账号连接。先备份现有库，备份包含数据、表结构和触发器。用 `SELECT DATABASE(), VERSION();` 核对当前库名和版本。升级脚本已在 MySQL 5.7.44 和 MariaDB 11.4 上验证，采购数量由触发器校验。
 2. 如果借用明细表没有 `return_inspection_notes`，先执行一次 [归还字段升级脚本](database/migrations/20261127-return-fields.sql)。
 3. 打开并执行 [迁移前检查 SQL](database/migrations/20261129-business-integrity-preflight.sql)。按结果中的 `check_name` 和 `record_id` 核对数据。重复付款要先对照实际转账和凭证，确定正确金额及流水。检查结果清空后再迁移。
-4. 执行一次 [业务完整性迁移](database/migrations/20261129-business-integrity.sql)。在 DBeaver 用 **Execute SQL Script natively** 执行整个文件，或用 MySQL/MariaDB 命令行客户端，保留脚本中的 `DELIMITER`。把数据库客户端设为首个错误即停止。迁移含自动提交的 DDL，若中途出错，保留报错并检查已完成的语句，确认恢复方案后再继续。[DBeaver 原生脚本执行](https://dbeaver.com/docs/dbeaver/SQL-Execution/)
+4. 执行一次 [业务完整性迁移](database/migrations/20261129-business-integrity.sql)。在 phpMyAdmin 选中项目库，从 **导入** 上传整个 SQL 文件。在 DBeaver 用 **Execute SQL Script natively** 执行整个文件，也可用 MySQL/MariaDB 命令行客户端。保留脚本中的 `DELIMITER`，遇到首个错误时停止。迁移含自动提交的 DDL，若中途出错，保留报错并检查已完成的语句，确认恢复方案后再继续。[phpMyAdmin 导入说明](https://docs.phpmyadmin.net/en/latest/import_export.html#import) · [DBeaver 原生脚本执行](https://dbeaver.com/docs/dbeaver/SQL-Execution/)
 5. 执行 `SELECT revision FROM club_business_integrity_version;`，应返回 `1`。运行 [全库完整性检查 SQL](../database/business-integrity-checks.sql)。`error` 需要核对，`needs_verification` 代表旧记录缺少当时的角色凭证。然后上传新版 `website/`、保留实际数据库配置，检查付款、入库及发放流程后恢复业务写入。
 
 已有库升级只执行对应迁移。日常采购、入库和付款从网站单据操作，付款在对应报销单点击「确认实际付款并记账」。

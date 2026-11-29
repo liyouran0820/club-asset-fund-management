@@ -1,21 +1,6 @@
 -- Run in the project database after the business integrity migration.
 -- Errors are actionable anomalies. needs_verification means the historical role was not captured.
 
-WITH receipt_totals AS (
-    SELECT purchase_line_id, COUNT(*) AS received
-    FROM club_inventory_units WHERE purchase_line_id IS NOT NULL GROUP BY purchase_line_id
-), purchase_totals AS (
-    SELECT purchase_id, SUM(quantity * unit_price) AS total FROM purchase_order_items GROUP BY purchase_id
-), current_invoice_totals AS (
-    SELECT r.reimbursement_id, COUNT(i.invoice_id) AS invoice_count, COALESCE(SUM(i.amount), 0) AS total,
-           COALESCE(SUM(i.amount <= 0 OR OCTET_LENGTH(i.attachment) = 0), 0) AS invalid_count
-    FROM purchase_reimbursement_requests r LEFT JOIN reimbursement_invoices i
-    ON i.reimbursement_id = r.reimbursement_id AND i.invoice_revision = r.invoice_revision
-    GROUP BY r.reimbursement_id
-), payment_totals AS (
-    SELECT reimbursement_id, COUNT(*) AS payments
-    FROM club_fund_transactions WHERE reimbursement_id IS NOT NULL GROUP BY reimbursement_id
-)
 SELECT 'error' AS severity, 'purchase_line_quantity' AS check_name, CAST(i.purchase_line_id AS CHAR) AS record_id
 FROM purchase_order_items i WHERE i.quantity <= 0
 UNION ALL
@@ -25,7 +10,11 @@ FROM purchase_orders p WHERE NOT EXISTS (
 )
 UNION ALL
 SELECT 'error', 'receipt_quantity_or_counter', CAST(i.purchase_line_id AS CHAR)
-FROM purchase_order_items i LEFT JOIN receipt_totals u USING (purchase_line_id)
+FROM purchase_order_items i
+LEFT JOIN (
+    SELECT purchase_line_id, COUNT(*) AS received
+    FROM club_inventory_units WHERE purchase_line_id IS NOT NULL GROUP BY purchase_line_id
+) u USING (purchase_line_id)
 WHERE COALESCE(u.received, 0) > i.quantity OR i.received_quantity <> COALESCE(u.received, 0)
 UNION ALL
 SELECT 'error', 'asset_prefix_club', asset_id
@@ -67,8 +56,17 @@ WHERE (p.purchase_request_id IS NULL AND p.buyer_role_at_action <> 'president')
        OR r.requester_member_id <> p.buyer_member_id OR r.decided_at IS NULL OR p.purchased_on < DATE(r.decided_at)))
 UNION ALL
 SELECT 'error', 'reimbursement_current_invoices', CAST(r.reimbursement_id AS CHAR)
-FROM purchase_reimbursement_requests r JOIN current_invoice_totals i USING (reimbursement_id)
-LEFT JOIN purchase_totals p USING (purchase_id)
+FROM purchase_reimbursement_requests r
+JOIN (
+    SELECT b.reimbursement_id, COUNT(i.invoice_id) AS invoice_count, COALESCE(SUM(i.amount), 0) AS total,
+           COALESCE(SUM(i.amount <= 0 OR OCTET_LENGTH(i.attachment) = 0), 0) AS invalid_count
+    FROM purchase_reimbursement_requests b LEFT JOIN reimbursement_invoices i
+    ON i.reimbursement_id = b.reimbursement_id AND i.invoice_revision = b.invoice_revision
+    GROUP BY b.reimbursement_id
+) i USING (reimbursement_id)
+LEFT JOIN (
+    SELECT purchase_id, SUM(quantity * unit_price) AS total FROM purchase_order_items GROUP BY purchase_id
+) p USING (purchase_id)
 WHERE r.status IN ('pending_review', 'pending_payment', 'paid')
   AND (i.invoice_count = 0 OR i.total <> r.requested_amount OR i.invalid_count > 0 OR r.requested_amount > COALESCE(p.total, 0))
 UNION ALL
@@ -84,7 +82,11 @@ WHERE (r.status <> 'pending_review' AND (m.member_id IS NULL OR m.club_id <> b.c
    OR (r.status = 'pending_review' AND (r.reviewer_member_id IS NOT NULL OR r.reviewed_at IS NOT NULL))
 UNION ALL
 SELECT 'error', 'reimbursement_payment_count', CAST(r.reimbursement_id AS CHAR)
-FROM purchase_reimbursement_requests r LEFT JOIN payment_totals f USING (reimbursement_id)
+FROM purchase_reimbursement_requests r
+LEFT JOIN (
+    SELECT reimbursement_id, COUNT(*) AS payments
+    FROM club_fund_transactions WHERE reimbursement_id IS NOT NULL GROUP BY reimbursement_id
+) f USING (reimbursement_id)
 WHERE COALESCE(f.payments, 0) <> CASE WHEN r.status = 'paid' THEN 1 ELSE 0 END
 UNION ALL
 SELECT 'error', 'reimbursement_payment_link_amount_or_role', CAST(f.fund_transaction_id AS CHAR)

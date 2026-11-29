@@ -2,24 +2,6 @@
 -- Every result is a record to reconcile before migration. IDs refer to the named check.
 SET NAMES utf8mb4;
 
-WITH payment_invoice_documents AS (
-    SELECT r.reimbursement_id,
-           (SELECT b.document_id FROM club_business_documents b
-            WHERE b.entity_kind = 'purchase_reimbursement_requests' AND b.entity_id = r.reimbursement_id
-              AND b.document_type = 'reimburse'
-              AND b.document_status = CASE r.status WHEN 'paid' THEN '已付款' ELSE '待付款' END
-              AND JSON_TYPE(JSON_EXTRACT(b.payload, '$.invoiceIds')) = 'ARRAY'
-            ORDER BY b.updated_at DESC, b.created_at DESC, b.document_id DESC LIMIT 1) AS document_id
-    FROM purchase_reimbursement_requests r WHERE r.status IN ('pending_payment', 'paid')
-), payment_invoice_totals AS (
-    SELECT d.reimbursement_id, COUNT(i.invoice_id) AS invoice_count, COALESCE(SUM(i.amount), 0) AS total,
-           COALESCE(SUM(i.amount <= 0 OR OCTET_LENGTH(i.attachment) = 0), 0) AS invalid_count
-    FROM payment_invoice_documents d
-    LEFT JOIN club_business_documents b ON b.document_id = d.document_id
-    LEFT JOIN reimbursement_invoices i ON i.reimbursement_id = d.reimbursement_id
-      AND (b.document_id IS NULL OR JSON_CONTAINS(JSON_EXTRACT(b.payload, '$.invoiceIds'), CAST(i.invoice_id AS CHAR)))
-    GROUP BY d.reimbursement_id
-)
 SELECT 'purchase_line_quantity' AS check_name, CAST(i.purchase_line_id AS CHAR) AS record_id
 FROM purchase_order_items i WHERE i.quantity <= 0
 UNION ALL
@@ -60,8 +42,21 @@ SELECT 'purchase_expense_without_reimbursement', CAST(fund_transaction_id AS CHA
 FROM club_fund_transactions WHERE category = 'purchase_expense' AND reimbursement_id IS NULL
 UNION ALL
 SELECT 'reimbursement_invoices_at_payment', CAST(r.reimbursement_id AS CHAR)
-FROM purchase_reimbursement_requests r JOIN payment_invoice_totals i USING (reimbursement_id)
-WHERE i.invoice_count = 0 OR i.total <> r.requested_amount OR i.invalid_count > 0
+FROM purchase_reimbursement_requests r
+LEFT JOIN club_business_documents d ON d.document_id = (
+    SELECT b.document_id FROM club_business_documents b
+    WHERE b.entity_kind = 'purchase_reimbursement_requests' AND b.entity_id = r.reimbursement_id
+      AND b.document_type = 'reimburse'
+      AND b.document_status = CASE r.status WHEN 'paid' THEN '已付款' ELSE '待付款' END
+      AND JSON_TYPE(JSON_EXTRACT(b.payload, '$.invoiceIds')) = 'ARRAY'
+    ORDER BY b.updated_at DESC, b.created_at DESC, b.document_id DESC LIMIT 1
+)
+LEFT JOIN reimbursement_invoices i ON i.reimbursement_id = r.reimbursement_id
+  AND (d.document_id IS NULL OR JSON_CONTAINS(JSON_EXTRACT(d.payload, '$.invoiceIds'), CAST(i.invoice_id AS CHAR)))
+WHERE r.status IN ('pending_payment', 'paid')
+GROUP BY r.reimbursement_id, r.requested_amount
+HAVING COUNT(i.invoice_id) = 0 OR SUM(i.amount) <> r.requested_amount
+    OR SUM(i.amount <= 0 OR OCTET_LENGTH(i.attachment) = 0) > 0
 UNION ALL
 SELECT 'purchase_approval_club_or_time', CAST(r.purchase_request_id AS CHAR)
 FROM club_purchase_requests r JOIN student_club_memberships m ON m.member_id = r.requester_member_id
