@@ -181,14 +181,10 @@ try {
                     management_reply(['availability'=>inventory_availability($clubId)]);
                 }
                 $filters = [];
-                foreach (['catalog','asset','q','kind','status','loan'] as $key) {
+                foreach (['catalog','asset','q','kind','status'] as $key) {
                     $filters[$key] = management_text($_GET, $key);
                 }
                 if (strlen($filters['q'])>600) management_reply(['error'=>'搜索词过长。'], 422);
-                if ($filters['loan'] !== '' && (!in_array($filters['loan'], ['borrow','issue'], true)
-                    || !in_array($filters['catalog'], ['own','cross'], true))) {
-                    management_reply(['error'=>'借领类型或库存范围无效。'], 422);
-                }
                 $clubIds = $filters['catalog'] === 'cross'
                     ? array_values(array_diff(db()->query('SELECT club_id FROM student_clubs')->fetchAll(PDO::FETCH_COLUMN), [$clubId]))
                     : [$clubId];
