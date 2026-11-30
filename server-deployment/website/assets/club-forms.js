@@ -6,6 +6,7 @@
   const clubStorage = recordStorage+':'+clubId;
   const databaseInventory = true;
   const catalogPage = ['assets','asset-detail'].includes(page.dataset.page);
+  const requestsPage = page.dataset.page==='requests';
   const localCatalog = false;
   if(databaseInventory && new URLSearchParams(location.search).get('catalog')==='local') {
     const url=new URL(location.href);url.searchParams.set('catalog','own');history.replaceState(null,'',url);
@@ -24,7 +25,7 @@
   const inboxScope='club-inbox-v1:'+encodeURIComponent(legacyStorage ? actor+'|'+club : actorId+'|'+clubId);
   const assetRoot = new URL('./', document.currentScript.src);
   let serverSnapshot=[],serverEvents=[],serverInbox={messages:[],states:{}},workflowBusy=false;
-  let workflowQueue=Promise.resolve(),inboxSaveTimer;
+  let workflowQueue=Promise.resolve(),inboxSaveTimer,documentGeneration=0,requestDocumentLoad;
   async function businessRequest(action, data) {
     const endpoint=new URL('../api/workflows.php',assetRoot);endpoint.searchParams.set('action',action);
     const options={cache:'no-store'};
@@ -35,13 +36,26 @@
     }else endpoint.searchParams.set('club',clubId);
     const response=await fetch(endpoint,options);let result;
     try { result=await response.json(); }catch { throw Error('The business service returned an invalid response.'); }
-    if(!response.ok || result.ok!==true)throw Error(result.error || 'The database request failed.');return result;
+    if(!response.ok || result.ok!==true) {
+      throw Object.assign(Error(result.error || 'The database request failed.'),{status:response.status});
+    }
+    return result;
   }
   function applyServer(result) {
     records=readRecords(JSON.stringify(result.records));serverSnapshot=structuredClone(records);serverEvents=result.events || [];
     serverInbox=result.inbox || {messages:[],states:{}};
+    documentGeneration++;
   }
   async function reloadDocuments(){applyServer(await businessRequest('list'));}
+  function loadRequestDocuments() {
+    if (!requestDocumentLoad) {
+      const generation=documentGeneration;
+      requestDocumentLoad=businessRequest('list').then(result=>{
+        if (generation===documentGeneration) applyServer(result);
+      }).finally(()=>{requestDocumentLoad=null;});
+    }
+    return requestDocumentLoad;
+  }
 
   function workspaceHref(section, params = location.search) {
     const url = new URL('../club.php', assetRoot);
@@ -80,6 +94,29 @@
     '驳回采购申请':'Decline Purchase Application',
     '已申请待审批':'Reserved · Pending Approval',
     '待发放':'Awaiting Handover',
+    '借出中':'On Loan',
+    '该资产已不可借，请重新选择':'This asset is no longer available. Please select another.',
+    '该耗材已不可领用，请重新选择':'This supply is no longer available. Please select another.',
+    '申领耗材':'Request Supplies',
+    '借领记录':'Borrowing and Supply Records',
+    '选择物品':'Select an Item',
+    '库存范围':'Inventory Scope',
+    '跨社团':'Other Clubs',
+    '申请信息':'Application Details',
+    '搜索结果':'Search Results',
+    '搜索':'Search',
+    '请选择物品。':'Select an item to continue.',
+    '正在查询物品…':'Searching inventory…',
+    '正在核对所选资产…':'Checking the selected asset…',
+    '暂无符合条件的可用物品。':'No available items match your search.',
+    '库存查询失败，请重试。':'Inventory search failed. Try again.',
+    '加载更多':'Load More',
+    '重试':'Retry',
+    '正在载入借领记录…':'Loading borrowing and supply records…',
+    '借领记录加载失败，请重试。':'Could not load borrowing and supply records. Try again.',
+    '找不到这张借领单据。':'This borrowing or supply record was not found.',
+    '正在载入消息…':'Loading notifications…',
+    '消息加载失败，请重新打开通知。':'Could not load notifications. Reopen the menu to retry.',
     '上一页':'Previous',
     '下一页':'Next',
   });
@@ -90,6 +127,17 @@
   };
   let catalog, availability, inventoryError;
   let formStock = [];
+  async function fetchLoanStock(type, scope, filters, signal) {
+    const endpoint=new URL('../api/management.php',assetRoot);
+    endpoint.search=new URLSearchParams({
+      action:'inventory',club:clubId,catalog:scope,
+      loan:type,...filters,
+    });
+    const response=await fetch(endpoint,{cache:'no-store',signal});
+    const {rows,more}=await response.json();
+    if (!response.ok || !Array.isArray(rows)) throw Error('库存查询失败，请重试。');
+    return {rows:rows.map(item=>({id:item.asset_id,club:item.club_name,clubId:item.club_id,name:item.item_name,scope})),more};
+  }
   async function loadFormStock() {
     const items = [];
     for (const section of ['own','cross']) {
@@ -172,8 +220,8 @@
   }
   const region = document.querySelector('#club-records');
   const fields = {
-    borrow: ['借用申请单', 'BR', [['资产编号','stock'], ['用途'], ['计划归还时间', 'datetime-local']]],
-    issue: ['耗材领用申请单', 'IS', [['资产编号','stock'], ['用途']]],
+    borrow: ['借用申请单', 'BR', [['用途'], ['计划归还时间', 'datetime-local']]],
+    issue: ['耗材领用申请单', 'IS', [['用途']]],
     'purchase-request': ['采购申请单', 'PR', [['拟采购内容'], ['用途'], ['预计金额', 'money']]],
     purchase: ['采购单', 'PO', [['采购日期', 'date']]],
     receipt: ['入库单', 'IN', [['采购单号', 'orders'], ['入库位置']]],
@@ -240,10 +288,12 @@
     const legacy=localStorage.getItem(scope);
     if(legacy && legacy!=='[]' && !localStorage.getItem('club-legacy-backup-20261126:'+clubId))localStorage.setItem('club-legacy-backup-20261126:'+clubId,legacy);
   } catch {}
-  try { await reloadDocuments(); }
-  catch(error) {
-    region.replaceChildren();const message=document.createElement('div');message.className='alert alert-danger';message.textContent=error.message;region.append(message);
-    document.querySelectorAll('[data-create-action]').forEach(link=>{link.classList.add('disabled');link.setAttribute('aria-disabled','true');});return;
+  if (!requestsPage) {
+    try { await reloadDocuments(); }
+    catch(error) {
+      region.replaceChildren();const message=document.createElement('div');message.className='alert alert-danger';message.textContent=error.message;region.append(message);
+      document.querySelectorAll('[data-create-action]').forEach(link=>{link.classList.add('disabled');link.setAttribute('aria-disabled','true');});return;
+    }
   }
   const create = (tag, cls, text) => {
     const node = document.createElement(tag);
@@ -265,6 +315,8 @@
   const recordPanel=create('div');
   const recordList=create('div');
   const feedback=create('div','alert alert-danger mb-3');
+  const requestTabs=new Map(),requestEditors=new Map();
+  let currentRequestTab,requestView=0;
   feedback.setAttribute('role','alert');
   feedback.hidden=true;
   region.append(recordPanel,feedback,recordList);
@@ -275,15 +327,82 @@
     feedback.hidden=false;
     feedback.scrollIntoView({block:'nearest'});
   }
-  function displayCard(card) {
+  function displayCard(card,focus=true) {
     dismissActionReview?.();
     feedback.hidden=true;
     recordPanel.replaceChildren(...(card?[card]:[]));
-    if (!card) return;
+    if (!card || !focus) return;
     const heading=card.querySelector('h2');
     heading.tabIndex=-1;
     heading.focus({preventScroll:true});
     card.scrollIntoView({block:'start'});
+  }
+  function requestTabHref(tab) {
+    const params=new URLSearchParams();
+    if (tab==='records') params.set('tab','records');
+    if (tab==='issue') params.set('create','issue');
+    const language=new URLSearchParams(location.search).get('lang');
+    if (language) params.set('lang',language);
+    return workspaceHref('requests',params);
+  }
+  function selectRequestTab(tab,{asset=null,scope='cross',documentId=null,source=null,saved=null,updateUrl=false}={}) {
+    const view=++requestView;
+    currentRequestTab=tab;
+    if (updateUrl) history.replaceState(null,'',requestTabHref(tab));
+    for (const [key,link] of requestTabs) {
+      link.classList.toggle('active',key===tab);
+      if (key===tab) link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    }
+    recordList.hidden=tab!=='records';
+    if (tab!=='records') {
+      if (!asset && !source && requestEditors.has(tab)) displayCard(requestEditors.get(tab),false);
+      else void open(tab,null,source,asset,scope);
+      return;
+    }
+    displayCard();
+    if (saved) {showUpdatedRecord(saved);return;}
+    if (documentGeneration) renderRecords();
+    else {
+      const loading=create('div','alert alert-info','正在载入借领记录…');
+      loading.setAttribute('role','status');recordList.replaceChildren(loading);
+    }
+    void loadRequestDocuments().then(()=>{
+      if (view!==requestView) return;
+      renderRecords();renderToolbar();
+      if (!documentId) return;
+      const record=records.find(item=>item.id===documentId && isLoan(item) && canViewRecord(item));
+      if (record) showRecord(record);
+      else notify('找不到这张借领单据。');
+    }).catch(()=>{
+      if (view!==requestView) return;
+      const retry=action('重试','btn btn-outline-danger btn-sm');
+      retry.addEventListener('click',()=>selectRequestTab('records',{documentId}));
+      const error=create('div','alert alert-danger d-flex flex-wrap align-items-center gap-2');
+      error.setAttribute('role','alert');error.append(create('span','','借领记录加载失败，请重试。'),retry);
+      if (documentGeneration) recordList.prepend(error);
+      else recordList.replaceChildren(error);
+    });
+  }
+  function setupRequestTabs(params) {
+    const nav=create('nav','nav nav-tabs flex-wrap gap-3 mb-4 d-print-none');
+    nav.setAttribute('aria-label','借领');
+    for (const [key,label] of [['borrow','申请借用'],['issue','申领耗材'],['records','借领记录']]) {
+      const link=create('a','nav-link',label);
+      link.href=requestTabHref(key);
+      link.addEventListener('click',event=>{
+        if (event.button!==0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();selectRequestTab(key,{updateUrl:true});
+      });
+      requestTabs.set(key,link);nav.append(link);
+    }
+    region.prepend(nav);
+    const documentId=params.get('document');
+    const tab=documentId || params.get('tab')==='records'?'records':params.get('create')==='issue'?'issue':'borrow';
+    const asset=params.get('asset');
+    const catalog=params.get('catalog');
+    const scope=catalog==='own' || catalog==='cross'?catalog:asset?.startsWith(clubId)?'own':'cross';
+    selectRequestTab(tab,{documentId,asset,scope});
   }
   function assetSuffix(number){if(!Number.isSafeInteger(number)||number<1||number>6759999)throw Error('资产编号容量不足。');const letters=Math.floor(number/10000);return String.fromCharCode(65+Math.floor(letters/26),65+letters%26)+String(number%10000).padStart(4,'0');}
   function receivedUnits(order,index){return records.filter(r=>r.type==='receipt'&&r.order===order).reduce((sum,r)=>sum+(r.fullOrder?(r.receiptLines||[]).filter(line=>line.lineIndex===index).reduce((n,line)=>n+line.units,0):(r.lineIndex===index?r.units:0)),0);}
@@ -389,14 +508,19 @@
     if(!changes.length)return;
     applyServer(await businessRequest('commit',{changes}));
   }
-  function withLatestRecords(callback) {
+  function queueWorkflow(callback) {
     const run=async()=>{
       workflowBusy=true;
-      try { await reloadDocuments();return await callback(); }
-      catch(error){try{await reloadDocuments();}catch{}throw error;}
-      finally {workflowBusy=false;}
+      try { return await callback(); }
+      finally { workflowBusy=false; }
     };
     const pending=workflowQueue.then(run,run);workflowQueue=pending.catch(()=>{});return pending;
+  }
+  function withLatestRecords(callback) {
+    return queueWorkflow(async()=>{
+      try { await reloadDocuments();return await callback(); }
+      catch(error){try{await reloadDocuments();}catch{}throw error;}
+    });
   }
   const dateFormat = new Intl.DateTimeFormat('zh-CN', {
     year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
@@ -433,7 +557,7 @@
   }
   function field(label, type = 'text', choices = []) {
     const box = create('label','form-label d-block mb-3',label);
-    const isSelect = ['orders','direction','request','order-line','stock','kind','damage-stock','damage-kind','damage-report','sale-stock'].includes(type);
+    const isSelect = ['orders','direction','request','order-line','kind','damage-stock','damage-kind','damage-report','sale-stock'].includes(type);
     const input = create(isSelect ? 'select' : 'input', isSelect ? 'form-select mt-1' : 'form-control mt-1');
     input.required = true;
     input.setAttribute('aria-label',label);
@@ -447,6 +571,145 @@
     }
     box.append(input);
     return [box,input];
+  }
+  function createLoanPicker(type,requestedAsset,initialScope) {
+    const element=create('section','col-12 col-lg-7');
+    element.append(create('h3','h3 mb-3','选择物品'));
+    const formRow=create('div','row g-2 align-items-end mb-3');
+    const searchGroup=create('div','col-12 col-sm');
+    const scopeGroup=create('div','col col-sm-auto');
+    const searchAction=create('div','col-auto');
+    const [searchBox,searchInput]=field('搜索物品','search');
+    searchBox.classList.remove('mb-3');
+    searchInput.required=false;
+    searchInput.maxLength=150;
+    searchInput.placeholder='名称或资产编号';
+    const [scopeBox,scopeInput]=field('库存范围','direction');
+    scopeBox.classList.remove('mb-3');
+    scopeInput.replaceChildren(new Option('本社团','own'),new Option('跨社团','cross'));
+    scopeInput.value=initialScope;
+    const searchButton=action('搜索','btn btn-outline-primary');
+    searchGroup.append(searchBox);scopeGroup.append(scopeBox);searchAction.append(searchButton);
+    formRow.append(searchGroup,scopeGroup,searchAction);element.append(formRow);
+
+    const selectedCard=create('div','border rounded p-3 mb-3');
+    const selectedName=create('div','fw-semibold');
+    const selectedId=create('div','text-secondary font-monospace');
+    const lender=create('div','small');
+    selectedCard.append(selectedName,selectedId,lender);
+    const warning=create('p','text-danger mb-3');warning.setAttribute('role','status');
+    const status=create('p','text-secondary mb-2');status.setAttribute('role','status');
+    const list=create('div','list-group overflow-auto mb-2');
+    list.style.maxHeight='min(19rem, 38vh)';
+    list.setAttribute('role','group');list.setAttribute('aria-label','搜索结果');
+    const moreButton=action('加载更多','btn btn-outline-secondary btn-sm');
+    const retry=action('重试','btn btn-outline-secondary btn-sm');
+    element.append(selectedCard,warning,status,list,moreButton,retry);
+    const unavailable=type==='borrow'?'该资产已不可借，请重新选择':'该耗材已不可领用，请重新选择';
+    const buttons=new Map();
+    let selected,controller,searchTimer,lastQuery;
+    let nextOffset=0,more=false;
+
+    function renderSelection(message='') {
+      selectedCard.hidden=!selected;
+      warning.textContent=message;
+      warning.hidden=!message;
+      if (selected) {
+        selectedName.textContent=selected.name;
+        selectedId.textContent=selected.id;
+        lender.textContent='出借社团：'+selected.club;
+      }
+      for (const [id,button] of buttons) {
+        button.classList.toggle('active',id===selected?.id);
+        button.setAttribute('aria-pressed',String(id===selected?.id));
+      }
+    }
+    function setStatus(message='',failed=false) {
+      status.textContent=message;
+      status.hidden=!message;
+      status.classList.toggle('text-danger',failed);
+      status.classList.toggle('text-secondary',!failed);
+      retry.hidden=!failed;
+    }
+    function resetResults() {
+      list.replaceChildren();
+      buttons.clear();
+      nextOffset=0;more=false;moreButton.hidden=true;
+    }
+    function addResult(item) {
+      if (buttons.has(item.id)) return;
+      const button=action('','list-group-item list-group-item-action d-flex flex-wrap align-items-baseline gap-2 text-start');
+      button.append(create('span','fw-semibold',item.name),create('span','small',item.club),
+        create('span','small font-monospace ms-sm-auto',item.id));
+      button.setAttribute('aria-pressed',String(item.id===selected?.id));
+      button.classList.toggle('active',item.id===selected?.id);
+      button.addEventListener('click',()=>{selected=item;renderSelection();});
+      buttons.set(item.id,button);list.append(button);
+    }
+    async function load(query) {
+      clearTimeout(searchTimer);
+      controller?.abort();
+      const request=new AbortController();
+      controller=request;lastQuery=query;
+      moreButton.disabled=true;
+      const {scope,asset,append,term}=query;
+      if (!append) resetResults();
+      setStatus(asset?'正在核对所选资产…':'正在查询物品…');
+      try {
+        const filters=asset?{asset}:{q:term,offset:String(nextOffset)};
+        const result=await fetchLoanStock(type,scope,filters,request.signal);
+        if (request.signal.aborted) return;
+        if (asset) {
+          selected=result.rows.find(item=>item.id===asset);
+          renderSelection(selected?'':unavailable);
+          setStatus();
+          return;
+        }
+        nextOffset+=result.rows.length;
+        more=result.more && result.rows.length>0;
+        result.rows.forEach(addResult);
+        setStatus(buttons.size?'':'暂无符合条件的可用物品。');
+      } catch {
+        if (!request.signal.aborted) setStatus('库存查询失败，请重试。',true);
+      } finally {
+        if (!request.signal.aborted) {
+          moreButton.disabled=false;
+          moreButton.hidden=!more || !retry.hidden;
+        }
+      }
+    }
+    const search=(append=false)=>load({scope:scopeInput.value,term:searchInput.value.trim(),append});
+    searchInput.addEventListener('input',()=>{
+      clearTimeout(searchTimer);
+      controller?.abort();
+      resetResults();setStatus();
+      searchTimer=setTimeout(()=>void search(),300);
+    });
+    searchInput.addEventListener('keydown',event=>{
+      if (event.key==='Enter') {event.preventDefault();void search();}
+    });
+    scopeInput.addEventListener('change',()=>{
+      selected=null;renderSelection();void search();
+    });
+    searchButton.addEventListener('click',()=>void search());
+    moreButton.addEventListener('click',()=>void search(true));
+    retry.addEventListener('click',()=>void load(lastQuery));
+    renderSelection();resetResults();setStatus();
+    return {
+      element,
+      get selected(){return selected;},
+      focus:()=>searchInput.focus(),
+      start:()=>requestedAsset?load({scope:initialScope,asset:requestedAsset}):search(),
+      async stillAvailable(item) {
+        const result=await fetchLoanStock(type,item.scope,{asset:item.id});
+        return result.rows.some(row=>row.id===item.id);
+      },
+      markUnavailable(item) {
+        buttons.get(item.id)?.remove();
+        buttons.delete(item.id);
+        if (selected?.id===item.id) {selected=null;renderSelection(unavailable);}
+      },
+    };
   }
   function canViewRecord(record) {
     if(!fields[record.type])return false;
@@ -549,6 +812,21 @@
     if(!menu)return;
     menu.dataset.notificationMenu='';
     const bell=menu.previousElementSibling;
+    if (requestsPage && !documentGeneration) {
+      if (!bell.dataset.notificationLoadBound) {
+        bell.dataset.notificationLoadBound='1';
+        bell.addEventListener('click',()=>{
+          if (documentGeneration || bell.getAttribute('aria-expanded')==='true') return;
+          menu.replaceChildren(create('span','dropdown-item-text text-secondary','正在载入消息…'));
+          void loadRequestDocuments().then(()=>{
+            renderNotifications();renderToolbar();
+          }).catch(()=>{
+            menu.replaceChildren(create('span','dropdown-item-text text-danger','消息加载失败，请重新打开通知。'));
+          });
+        });
+      }
+      return;
+    }
     let dot=bell.querySelector('[data-notification-dot]');
     if(!dot){dot=create('span','badge bg-red');dot.dataset.notificationDot='';dot.setAttribute('aria-label','有新提醒');bell.append(dot);}
     const state=notificationState();const history=serverEvents;
@@ -664,6 +942,7 @@
   }
   function renderRecords() {
     renderNotifications();
+    if (requestsPage && currentRequestTab!=='records') return;
     recordList.replaceChildren();
     if (catalogPage) {
       if (sharedCatalog && !catalog) {
@@ -747,7 +1026,11 @@
         const state=create('td'),statusActions=create('span','d-inline-flex align-items-center');state.append(statusActions);statusActions.append(create('span','badge '+(available?'bg-green-lt':item.status==='已出售'?'bg-secondary-lt':'bg-red-lt'),status));
         if(selected && available) {
           const acting=create('a','btn btn-sm btn-outline-primary ms-2',item.kind==='消耗品'?'新建领用':'新建借用');
-          acting.href=workspaceHref('requests',{create:item.kind==='消耗品'?'issue':'borrow',asset:item.id});
+          const type=item.kind==='消耗品'?'issue':'borrow';
+          const target=new URL(requestTabHref(type));
+          target.searchParams.set('asset',item.id);
+          target.searchParams.set('catalog',cross?'cross':'own');
+          acting.href=target.href;
           statusActions.append(acting);
         }
         line.append(state);rows.append(line);
@@ -894,7 +1177,10 @@
     if (!review && ['已撤回','已驳回'].includes(record.status) && ownsRecord(record) && isApplication(record) &&
         (record.type!=='reimburse' || availableReimbursementOrders().some(order=>order.id===record.order))) {
       const resubmit=action('重新申请','btn btn-outline-primary d-print-none');
-      resubmit.addEventListener('click',()=>open(record.type,null,record));
+      resubmit.addEventListener('click',()=>{
+        if (requestsPage && isLoan(record)) selectRequestTab(record.type,{source:record,updateUrl:true});
+        else void open(record.type,null,record);
+      });
       body.append(resubmit);
     }
     const table = create('table','table table-vcenter table-bordered mb-4');
@@ -1414,9 +1700,32 @@
     });displayCard(editor);
   }
 
-  async function open(type,linked=null,source=null) {
+  async function submitLoanDraft(draft,item,picker,editor,card) {
+    if (!card.isConnected) return;
+    const prefix=draft.direct?(draft.type==='borrow'?'LO':'IO'):fields[draft.type][1];
+    const stamp=Date.now().toString(36).toUpperCase();
+    const suffix=crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase();
+    const record={...draft,id:prefix+'-'+stamp+'-'+suffix,date:new Date().toLocaleString('zh-CN')};
+    try {
+      applyServer(await businessRequest('commit',{changes:[{document:record}]}));
+    } catch (error) {
+      let unavailable=false;
+      if ([404,409,422].includes(error.status)) {
+        try { unavailable=!(await picker.stillAvailable(item)); }
+        catch { /* Keep the server error if the current availability cannot be checked. */ }
+      }
+      if (!unavailable) throw error;
+      picker.markUnavailable(item);
+      if (card.isConnected) displayCard(editor);
+      return;
+    }
+    if (requestEditors.get(draft.type)===editor) requestEditors.delete(draft.type);
+    if (card.isConnected) selectRequestTab('records',{saved:record,updateUrl:true});
+    else renderRecords();
+  }
+  async function open(type,linked=null,source=null,requestedAsset=null,requestedScope='cross') {
     if(type==='damage'&&!['leader','inventory'].includes(role))return;
-    if (databaseInventory && ['borrow','issue','damage','repair','sale','receipt'].includes(type)) {
+    if (databaseInventory && ['damage','repair','sale','receipt'].includes(type)) {
       try { await loadFormStock(); }
       catch (error) { notify(error.message || '无法读取数据库库存。'); return; }
     }
@@ -1425,7 +1734,6 @@
     const [,prefix,def] = fields[type];
     if(type==='receipt')return openBatchReceipt();
     if(type==='reimburse')return openInvoiceForm(source);
-    const direct=false;
     const formTitle=title[type];
     const editor=create('article','card card-lg mb-4');
     editor.id='club-record-form';
@@ -1434,20 +1742,29 @@
     const form=create('form');
     form.noValidate=true;
     const formContent=create('div','card-body p-4');form.append(formContent);
+    const sourceAsset=source && assetOf(source);
+    const sourceScope=source && (source._ownerClubId?source._ownerClubId===clubId:source.lender===club)?'own':'cross';
+    const picker=['borrow','issue'].includes(type)?createLoanPicker(type,requestedAsset || sourceAsset,
+      requestedAsset?requestedScope:sourceAsset?sourceScope:'own'):null;
     const definitions = [...def];
     if (linked && type==='repair') definitions.shift();
     if (linked) formContent.append(create('p','text-secondary',
       '关联单号：'+linked.id+' · '+(inventory().find(i=>i.id===assetOf(linked))?.name || assetOf(linked) || '')));
     if (type === 'purchase' && role !== 'leader') definitions.unshift(['已通过的本人采购申请','request']);
-    const fieldContainer=type==='purchase'?create('div','row g-3 mb-4'):formContent;
+    const fieldContainer=picker?create('div','col-12 col-lg-5'):type==='purchase'?create('div','row g-3 mb-4'):formContent;
     if(type==='purchase')formContent.append(create('h3','h3 mb-3','采购信息'),fieldContainer);
+    if (picker) {
+      const columns=create('div','row g-4');
+      fieldContainer.append(create('h3','h3 mb-3','申请信息'));
+      columns.append(fieldContainer,picker.element);formContent.append(columns);
+    }
     const inputs = definitions.map(([key,kind]) => {
       const choices = kind==='orders' ? (type==='reimburse'?availableReimbursementOrders():orders(type)).map(r => [r.id,r.id+' · '+r.actor]) :
         kind==='direction' ? [['收入','收入'],['支出','支出']] :
         kind==='request' ? [
           ...approvedRequests()
             .map(r=>[r.id,r.id+' · 已通过 · '+r.actor])
-        ] : kind==='stock' ? assetOptions(type,club,direct).map(i=>[i.id,i.club+' · '+i.name+' · '+i.id]) :
+        ] :
         kind==='sale-stock' ? saleOptions().map(i=>[i.id,i.name+' · '+i.id+' · '+i.kind]) :
         kind==='damage-stock' ? damageOptions().map(i=>[i.id,i.name+' · '+i.id]) :
         kind==='damage-kind' ? [['损坏','损坏'],['丢失','丢失']] :
@@ -1460,60 +1777,7 @@
       if(type==='purchase'){box.classList.add('col-md-6');box.classList.remove('mb-3');if(kind==='date')input.value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);}
       fieldContainer.append(box);return [key,kind,input];
     });
-    if(['borrow','issue'].includes(type)){
-      const stockEntry=inputs.find(([,kind])=>kind==='stock');
-      if(stockEntry){
-        const stockSelect=stockEntry[2],stockBox=stockSelect.closest('label')||stockSelect.parentElement;
-        const pool=assetOptions(type,club,direct);
-        const word=type==='borrow'?'借用':'领用';
-        const block=create('div','row g-2 align-items-end mb-3');
-        const scopeWrap=create('div','col-md-6');
-        scopeWrap.append(create('div','form-label mb-1','选择范围'));
-        const scopeSelect=create('select','form-select');
-        scopeSelect.setAttribute('aria-label','选择范围');
-        scopeSelect.add(new Option('请选择本社团或跨社团',''));
-        scopeSelect.add(new Option('本社团'+word,'own'));
-        scopeSelect.add(new Option('跨社团'+word,'cross'));
-        scopeWrap.append(scopeSelect);
-        const filterWrap=create('div','col-md-6');
-        filterWrap.append(create('div','form-label mb-1','筛选物品'));
-        const filterRow=create('div','d-flex gap-2');
-        const searchInput=create('input','form-control');
-        searchInput.type='search';searchInput.placeholder='名称或资产编号';searchInput.setAttribute('aria-label','筛选物品');
-        const applyButton=create('button','btn btn-outline-primary','筛选');applyButton.type='button';
-        const resetButton=create('button','btn btn-outline-secondary','重置');resetButton.type='button';
-        filterRow.append(searchInput,applyButton,resetButton);
-        filterWrap.append(filterRow);
-        block.append(scopeWrap,filterWrap);
-        stockBox.before(block);
-        const rebuild=()=>{
-          const scope=scopeSelect.value;
-          const keyword=searchInput.value.trim().normalize('NFKC').toLowerCase();
-          stockSelect.replaceChildren();
-          if(!scope){
-            stockSelect.disabled=true;stockSelect.add(new Option('请先选择范围',''));return;
-          }
-          stockSelect.disabled=false;
-          const list=pool.filter(item=>{
-            if(scope==='own'?item.club!==club:item.club===club)return false;
-            if(!keyword)return true;
-            return [item.id,item.name,window.clubI18n?.text(item.name)||''].some(value=>String(value).normalize('NFKC').toLowerCase().includes(keyword));
-          });
-          stockSelect.add(new Option(list.length?'请选择物品':'该范围内没有可用物品',''));
-          for(const item of list)stockSelect.add(new Option(item.club+' · '+item.name+' · '+item.id,item.id));
-        };
-        scopeSelect.addEventListener('change',rebuild);
-        applyButton.addEventListener('click',rebuild);
-        resetButton.addEventListener('click',()=>{searchInput.value='';rebuild();});
-        searchInput.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();rebuild();}});
-        const wanted=new URLSearchParams(location.search).get('asset');
-        const preset=wanted?pool.find(item=>item.id===wanted):null;
-        if(preset)scopeSelect.value=preset.club===club?'own':'cross';
-        rebuild();
-        if(preset&&[...stockSelect.options].some(option=>option.value===wanted))stockSelect.value=wanted;
-      }
-    }
-    if(['borrow','issue'].includes(type)&&['leader','inventory'].includes(role))formContent.append(create('p','text-secondary small','本社物资免审批；跨社团物资由所属社团社长审批后发放。'));
+    if (picker && ['leader','inventory'].includes(role)) fieldContainer.append(create('p','text-secondary small','本社物资免审批；跨社团物资由所属社团社长审批后发放。'));
     if (type==='reimburse') {
       const orderInput=inputs.find(([key])=>key==='采购单号')[2];
       const amountInput=inputs.find(([key])=>key==='申请金额')[2];
@@ -1585,7 +1849,11 @@
     cancel.addEventListener('click',()=>{
       const previous=linked || source;
       const current=previous && records.find(r=>r.id===previous.id);
-      if (current) showRecord(current);
+      if (picker) {
+        requestEditors.delete(type);
+        if (current) selectRequestTab('records',{saved:current,updateUrl:true});
+        else selectRequestTab(type,{updateUrl:true});
+      } else if (current) showRecord(current);
       else displayCard();
     });
     buttons.append(cancel,submit);footer.append(buttons);form.append(footer);editor.append(head,form);
@@ -1599,8 +1867,14 @@
       if (submit.disabled) return;
       message.textContent='';message.hidden=true;
       if (!validateForm(form,message)) return;
+      const selectedItem=picker?.selected;
+      if (picker && !selectedItem) {
+        message.textContent='请选择物品。';message.hidden=false;
+        picker.focus();return;
+      }
       submit.disabled=true;
-      const values=new Map(inputs.filter(([,kind])=>kind!=='image').map(([key,,input])=>[key,input.value]));
+      const values=new Map(selectedItem?[['资产编号',selectedItem.id]]:[]);
+      for (const [key,kind,input] of inputs) if (kind!=='image') values.set(key,input.value);
       const purchaseItems=items.map(line=>line.map(input=>input.value));
       const files=Array.from(invoiceInput?.files || []);
       const imageNames=files.length?files.map(file=>file.name):(source?.imageNames || []);
@@ -1628,7 +1902,7 @@
           if (linked) rows.unshift(['关联报损记录',damageId]);
           rows.unshift(['资产编号',asset]);
         }
-        const selectedAsset=(type==='sale'?saleOptions():type==='damage'?damageOptions():assetOptions(type,club,direct)).find(i=>i.id===asset);
+        const selectedAsset=selectedItem || (type==='sale'?saleOptions():type==='damage'?damageOptions():[]).find(i=>i.id===asset);
         if (type==='damage' && !selectedAsset) throw Error('该物品不可报损，或已有待处理报损记录。');
         if (type==='sale' && !selectedAsset) {
           refreshSaleForm();throw Error('该物品当前不可出售，请重新选择可用物品。');
@@ -1636,6 +1910,7 @@
         const lender=selectedAsset?.club;
         if (['borrow','issue'].includes(type) && !lender) throw Error('所选物品不可办理该申请。');
         if (selectedAsset) rows.splice(1,0,['物品名称',selectedAsset.name]);
+        if (picker) rows.splice(2,0,['出借社团',lender]);
         if (type==='purchase') {
           if (role!=='leader' && !approvedRequests().some(r=>r.id===requestId)) throw Error('需要本人已获批且尚未登记的采购申请。');
           if(!purchaseItems.length || purchaseItems.length>100)throw Error('采购单须有 1 至 100 条明细。');
@@ -1689,7 +1964,7 @@
         }
         if (type==='reimburse' && !validReimbursement(draft)) throw Error('申请金额不得超过采购单总额。');
         if (isLoan(draft)) {
-          const skipApproval=['leader','inventory'].includes(role)&&selectedAsset.club===club;
+          const skipApproval=['leader','inventory'].includes(role)&&selectedAsset.clubId===clubId;
           draft.document=skipApproval?'execution':'application';
           if (skipApproval) {
             draft.direct=true;
@@ -1699,7 +1974,7 @@
         return {draft,report};
       }
       try {
-        await reloadDocuments();
+        if (!picker) await reloadDocuments();
         const {draft}=prepareRecord();
         if (files.some(file=>!['image/png','image/jpeg','image/webp'].includes(file.type) || !file.size || file.size>1000000)) {
           throw Error('发票请上传 PNG、JPEG 或 WebP 图片，每张不超过 1 MB。');
@@ -1716,7 +1991,7 @@
           back:()=>{
             displayCard(editor);refreshSaleForm();
           },
-          submit:card=>withLatestRecords(async()=>{
+          submit:card=>picker?queueWorkflow(()=>submitLoanDraft(draft,selectedItem,picker,editor,card)):withLatestRecords(async()=>{
             if (!card.isConnected) return;
             if(databaseInventory && type==='receipt')await loadFormStock();
             const {draft:record,report}=prepareRecord(true);
@@ -1754,7 +2029,11 @@
         input.value=value;input.dispatchEvent(new Event('change'));
       }
     }
-    displayCard(editor);
+    if (picker) {
+      requestEditors.set(type,editor);
+      displayCard(editor,false);
+      void picker.start();
+    } else displayCard(editor);
   }
   function renderToolbar() {
     for (const link of document.querySelectorAll('[data-create-action]')) {
@@ -1766,28 +2045,41 @@
       link.tabIndex=disabled?-1:0;
     }
   }
-  renderRecords();
-  if(catalogPage || page.dataset.page==='dashboard')void loadDatabaseInventory();
-  renderToolbar();
-  const requestedDocument=new URLSearchParams(location.search).get('document');
-  if(requestedDocument){const record=records.find(r=>r.id===requestedDocument && categories[page.dataset.page]?.includes(r.type) && canViewRecord(r));if(record)showRecord(record);}
-  const requestedAction=new URLSearchParams(location.search).get('create');
-  if (requestedAction && fields[requestedAction]) {
-    if (menuTypes().includes(requestedAction) &&
-        (requestedAction!=='reimburse' || availableReimbursementOrders().length)) {
-      open(requestedAction);
-    } else if (requestedAction==='reimburse') {
-      recordList.append(create('div','alert alert-info','目前没有可提交报销的采购单。'));
+  const pageParams=new URLSearchParams(location.search);
+  if (requestsPage) {
+    setupRequestTabs(pageParams);
+    renderNotifications();
+  } else {
+    renderRecords();
+    if(catalogPage || page.dataset.page==='dashboard')void loadDatabaseInventory();
+    renderToolbar();
+    const requestedDocument=pageParams.get('document');
+    if(requestedDocument){const record=records.find(r=>r.id===requestedDocument && categories[page.dataset.page]?.includes(r.type) && canViewRecord(r));if(record)showRecord(record);}
+    const requestedAction=pageParams.get('create');
+    if (requestedAction && fields[requestedAction]) {
+      if (menuTypes().includes(requestedAction) &&
+          (requestedAction!=='reimburse' || availableReimbursementOrders().length)) {
+        void open(requestedAction);
+      } else if (requestedAction==='reimburse') {
+        recordList.append(create('div','alert alert-info','目前没有可提交报销的采购单。'));
+      }
     }
   }
   async function refreshDatabaseView() {
-    if(workflowBusy || document.hidden || document.querySelector('#club-record-form,#club-record-review'))return;
+    if(workflowBusy || document.hidden || document.querySelector('#club-record-form,#club-record-review') ||
+        (requestsPage && (currentRequestTab!=='records' || !documentGeneration || requestDocumentLoad)))return;
     const openedId=document.querySelector('#printable-record')?.dataset.recordId;
+    const view=requestView;
     try {
-      const old=JSON.stringify(serverSnapshot);await reloadDocuments();
+      const old=JSON.stringify(serverSnapshot);
+      if (requestsPage) await loadRequestDocuments();
+      else await reloadDocuments();
+      if (requestsPage && view!==requestView) return;
       if(old!==JSON.stringify(serverSnapshot)) {
         renderRecords();renderToolbar();refreshSaleForm();
-        if(openedId && !dismissActionReview){const opened=records.find(record=>record.id===openedId);if(opened)showRecord(opened);}
+        if(openedId && !dismissActionReview && document.querySelector('#printable-record')?.dataset.recordId===openedId) {
+          const opened=records.find(record=>record.id===openedId);if(opened)showRecord(opened);
+        }
         if(catalogPage || page.dataset.page==='dashboard')await loadDatabaseInventory();
       }else renderNotifications();
     }catch(error){console.error('Database refresh:',error);}

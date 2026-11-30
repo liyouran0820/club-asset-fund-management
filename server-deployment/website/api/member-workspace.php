@@ -83,7 +83,7 @@ function member_workspace_page(array $user, array $membership, string $page, boo
   <script defer src="<?= $asset('project-ui.js?v=20261123-member-links') ?>"></script>
   <script defer src="<?= $asset('club-auth.js?v=20261125-two-cover-types') ?>"></script>
   <script defer src="<?= $asset('club-docx.js?v=20261119-notifications-18') ?>"></script>
-  <script defer src="<?= $asset('club-forms.js?v=20261130-inventory-workflows') ?>"></script>
+  <script defer src="<?= $asset('club-forms.js?v=20261130-loan-search') ?>"></script>
   <link rel="stylesheet" href="<?= $asset('css/club-discovery.css?v=20261125-cartoon-buttons') ?>">
   <script defer src="<?= $asset('club-discovery.js?v=20261126-rejection-notes') ?>"></script>
   <script defer src="<?= $asset('workspace-motion.js?v=20261124-merged') ?>"></script>
@@ -153,7 +153,7 @@ function member_workspace_page(array $user, array $membership, string $page, boo
                 </a>
                 <?php if ($dropdown): ?>
                   <div class="dropdown-menu" id="nav-<?= $section ?>">
-                    <a class="dropdown-item" href="<?= $pageUrl($section) ?>">查看全部</a>
+                    <a class="dropdown-item" href="<?= $section === 'requests' ? $pageUrl($section, ['tab'=>'records']) : $pageUrl($section) ?>"><?= $section === 'requests' ? '借领记录' : '查看全部' ?></a>
                     <?php if ($actions): ?><div class="dropdown-divider"></div><?php endif; ?>
                     <?php foreach ($actions as $action => $actionLabel): ?>
                       <a class="dropdown-item" href="<?= $pageUrl($section, ['create'=>$action]) ?>" data-create-action="<?= $action ?>"><?= $actionLabel ?></a>
@@ -179,7 +179,8 @@ function member_workspace_page(array $user, array $membership, string $page, boo
             <a class="btn btn-outline-primary mb-3" href="<?= $pageUrl('assets') ?>">返回物品目录</a>
           <?php endif; ?>
         </div>
-        <section id="club-records" class="container-xl mt-3" aria-label="本次新建单据"></section>
+        <section id="club-records" class="container-xl mt-3<?= $page === 'requests' ? ' px-3' : '' ?>"
+                 aria-label="<?= $page === 'requests' ? '借领' : '本次新建单据' ?>"></section>
       </main>
     </div>
   </div>
