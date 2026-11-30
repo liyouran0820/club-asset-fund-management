@@ -80,7 +80,8 @@
   "入库成功，已分别生成 ": "Stock received. Separate receipts created: ",
   "归还并报损": "Return and Report Damage"
 });
-  Object.assign(words,{'全选待入库明细':'Select All Outstanding Items','请至少勾选一条入库明细。':'Select at least one item to receive.','所选明细已更新，请返回重新选择。':'The selected items have changed. Go back and select them again.'});
+  Object.assign(words,{'全选待入库明细':'Select All Outstanding Items','请至少勾选一条入库明细。':'Select at least one item to receive.','所选明细已更新，请返回重新选择。':'The selected items have changed. Go back and select them again.','计划归还时间必须晚于当前时间。':'The planned return must be in the future.','上一页':'Previous','下一页':'Next','页码':'Page','跳转':'Go'});
+  Object.assign(words,{'选择范围':'Scope','请选择本社团或跨社团':'Choose My Club or Cross-club','本社团借用':'Borrow from My Club','本社团领用':'Collect from My Club','跨社团领用':'Collect from Cross-club','筛选物品':'Filter Items','请先选择范围':'Select a scope first','请选择物品':'Select an item','该范围内没有可用物品':'No available items in this scope'});
   let language='en';let entries=[],tokens;
   const originals=new WeakMap(),rendered=new WeakMap(),attrOriginals=new WeakMap(),attrRendered=new WeakMap();
   const rebuild=()=>{entries=Object.entries(words).sort((a,b)=>b[0].length-a[0].length);tokens=new RegExp(entries.map(([key])=>key.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');};rebuild();

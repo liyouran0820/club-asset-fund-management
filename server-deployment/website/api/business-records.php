@@ -112,7 +112,7 @@ function inventory_availability(string $clubId): array {
 }
 
 function inventory_catalog(array $membership, array $clubIds, array $filters, int $offset): array {
-    if (!$clubIds) return ['rows'=>[], 'more'=>false];
+    if (!$clubIds) return ['rows'=>[], 'more'=>false, 'total'=>0];
 
     $cross = ($filters['catalog'] ?? '') === 'cross';
     $canArchive = in_array($membership['role'], ['leader', 'inventory'], true);
@@ -173,7 +173,12 @@ function inventory_catalog(array $membership, array $clubIds, array $filters, in
         WHERE {$where} ORDER BY a.asset_id LIMIT 26 OFFSET {$offset}");
     $query->execute($values);
     $rows = $query->fetchAll();
-    return ['rows'=>array_slice($rows, 0, 25), 'more'=>count($rows)>25];
+    $count = db()->prepare("SELECT COUNT(*) FROM club_inventory_units a
+        JOIN inventory_item_types t ON t.item_type_id=a.item_type_id
+        JOIN student_clubs c ON c.club_id=a.club_id
+        WHERE {$where}");
+    $count->execute($values);
+    return ['rows'=>array_slice($rows, 0, 25), 'more'=>count($rows)>25, 'total'=>(int)$count->fetchColumn()];
 }
 
 function download_invoice(string $invoiceId, array $scope): never {
