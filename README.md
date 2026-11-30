@@ -16,6 +16,55 @@
 | **报损、维修与出售** | 登记损坏或丢失，跟进维修结果，记录物品出售。物品状态随处理进度更新。 |
 | **单据与提醒** | 在线查看和下载业务单据，撤回待审批申请，查看待办、审批结果和逾期归还提醒。界面支持中英文切换。 |
 
+## 业务流程
+
+### 采购申请、入库与报销
+
+采购单登记后，入库和报销各自办理。
+
+```mermaid
+flowchart TD
+    A(["成员提交采购申请"]) --> B{"社长审批"}
+    B -->|驳回| X(["填写驳回理由，申请结束"])
+    B -->|通过| C["采购经办人实际采购并登记采购单"]
+    D(["社长可直接采购"]) --> C
+
+    C --> E(["物资负责人按采购明细办理入库"])
+    C --> F["采购经办人关联采购单提交报销<br/>填写发票信息并上传图片"]
+    F --> G{"财务负责人审核"}
+    G -->|驳回| H["填写驳回理由，退回经办人"]
+    H -->|修改后重新提交| F
+    G -->|通过| I["财务负责人确认付款"]
+    I --> J(["报销标记为已付款<br/>系统生成采购支出流水"])
+```
+
+### 借用与领用
+
+```mermaid
+flowchart TD
+    A(["从物品目录选择一件物品"]) --> B{"社长或物资负责人<br/>借领本社物品？"}
+    B -->|是| C["直接登记发放"]
+    B -->|否| D["提交借领申请"]
+    D --> E{"物资所属社团社长审批"}
+    D -->|申请人撤回| X(["申请结束，释放物品"])
+    E -->|驳回并填写理由| X
+    E -->|通过| F["物资负责人发放"]
+
+    C --> G{"借用还是领用？"}
+    F --> G
+    G -->|领用消耗品| H(["记录为已领用，流程结束"])
+    G -->|借用非消耗品| K["借用人申报归还<br/>选择完好、损坏或丢失"]
+
+    K --> L{"物资负责人验收"}
+    L -->|完好| M(["登记归还，物品恢复可用"])
+    L -->|丢失| O(["登记丢失报损，进入报废档案"])
+    L -->|损坏| N["关联报损单"]
+    N -->|转维修| P{"维修结果"}
+    P -->|修复完好| M
+    P -->|修复不完好| R(["确认报损，物品进入报废档案"])
+    N -->|确认不可修| R
+```
+
 ## 仓库目录
 
 - [`server-deployment/`](server-deployment/README.md) 存放网站、服务器建表 SQL 和命令行工具。部署时上传其中的 `website/` 内容。
@@ -35,7 +84,7 @@
 
 1. **上传网站。** 将 `server-deployment/website/` 的全部内容上传到服务器的网站目录，包括隐藏文件 `.htaccess`。如果部署在 `/clubasset/`，登录入口是 `/clubasset/index.html`。
 2. **配置 MySQL 连接。** 在服务器的网站目录中直接编辑 `api/config.php`，填写数据库地址、端口、库名和网站专用的 MySQL 账号密码。PHP 和 MySQL 在同一台服务器时，通常使用 `127.0.0.1:3306`。真实账号和密码只填写在服务器上的文件中。
-3. **导入数据库。** 首次部署时，在 MySQL 创建新库，库名可自定，例如 `clubasset_db`。用 DBeaver 选中该库，执行一份 [建表 SQL](server-deployment/database/schema.sql)，即可创建全部 **20 张表**。如果最后一条查询返回了管理员初始密码，记得保存。使用已有项目库时，先备份并核对表结构，结构齐全时可直接检查连接。
+3. **导入数据库。** 首次部署时，在 MySQL 创建新库，库名可自定，例如 `clubasset_db`。用 DBeaver 选中该库，依次执行 [建表 SQL](server-deployment/database/schema.sql) 和 [业务完整性迁移](server-deployment/database/migrations/20261129-business-integrity.sql)。建表后若返回初始管理员密码，请保存。已有库按 [迁移步骤](server-deployment/README.md#3-导入或核对数据库) 升级。
 4. **验证部署。** 在服务器上的仓库根目录运行 `php server-deployment/check-server.php`。确认输出的库名正确，并显示 `Required tables present: 20`。然后打开网站验证登录、库存查询和申请流程。
 
 PHP 扩展、Web 服务器路由配置和已有数据库的升级步骤见 [服务器部署说明](server-deployment/README.md)。
@@ -48,7 +97,7 @@ PHP 扩展、Web 服务器路由配置和已有数据库的升级步骤见 [服�
 
 ### 2. 创建并导入数据库
 
-打开 [phpMyAdmin](http://localhost/phpmyadmin/)，创建一个数据库，库名可自定，例如 `clubasset_db`。选中该库，执行 [建表 SQL](server-deployment/database/schema.sql)。**这一个文件会创建全部 20 张表。** 如果最后一条查询返回管理员初始密码，请保存。
+打开 [phpMyAdmin](http://localhost/phpmyadmin/)，创建一个数据库，库名可自定，例如 `clubasset_db`。选中该库，执行 [建表 SQL](server-deployment/database/schema.sql)，再用 DBeaver 的原生脚本执行或 MySQL 命令行执行 [业务完整性迁移](server-deployment/database/migrations/20261129-business-integrity.sql)。建表后若返回初始管理员密码，请保存。
 
 ### 3. 配置并复制网站
 

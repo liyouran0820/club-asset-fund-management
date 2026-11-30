@@ -9,11 +9,16 @@ if (PHP_SAPI !== 'cli') {
 require_once __DIR__.'/../website/api/database.php';
 
 try {
-    $checkOnly = ($argv[1] ?? '') === '--check';
-    if (count($argv) > ($checkOnly ? 2 : 1)) {
-        throw new RuntimeException('Usage: php server-deployment/tools/seed-test-data.php [--check]');
+    $mode = $argv[1] ?? '';
+    if (count($argv) > 2 || !in_array($mode, ['', '--check', '--check-fixture'], true)) {
+        throw new RuntimeException('Usage: php server-deployment/tools/seed-test-data.php [--check | --check-fixture]');
     }
-    $path = __DIR__.'/../../database/'.($checkOnly ? 'test-data-checks.sql' : 'test-data.sql');
+    $file = match ($mode) {
+        '--check' => 'business-integrity-checks.sql',
+        '--check-fixture' => 'test-data-checks.sql',
+        default => 'test-data.sql',
+    };
+    $path = __DIR__.'/../../database/'.$file;
     $source = file_get_contents($path);
     if ($source === false) throw new RuntimeException('Cannot read '.$path);
     $sql = preg_replace('/^--[^\r\n]*(?:\R|$)/m', '', $source);
@@ -22,7 +27,21 @@ try {
     $settings = project_database_settings();
     $pdo = connect_project_database($settings);
 
-    if ($checkOnly) {
+    if ($mode === '--check') {
+        $marker = $pdo->query("SHOW FULL TABLES LIKE 'club_business_integrity_version'")->fetchColumn();
+        if (!$marker) throw new RuntimeException('Apply migration 20261129-business-integrity.sql before running --check.');
+        $counts = ['error' => 0, 'needs_verification' => 0];
+        foreach ($pdo->query($statements[0]) as $row) {
+            ++$counts[$row['severity']];
+            printf("%s %s %s
+", strtoupper($row['severity']), $row['check_name'], $row['record_id']);
+        }
+        printf("Business integrity: %d errors, %d historical roles to verify.
+", $counts['error'], $counts['needs_verification']);
+        exit($counts['error'] === 0 ? 0 : 1);
+    }
+
+    if ($mode === '--check-fixture') {
         $failed = false;
         foreach ($statements as $statement) {
             foreach ($pdo->query($statement) as $row) {
@@ -58,6 +77,9 @@ try {
             throw new RuntimeException("{$table} already contains data. Select a fresh TEST database; nothing was imported.");
         }
     }
+    if ($pdo->query("SHOW FULL TABLES LIKE 'club_business_integrity_version'")->fetchColumn()) {
+        throw new RuntimeException('Load fixtures before the business integrity migration. Use a fresh TEST database.');
+    }
     $pdo->beginTransaction();
     foreach ($statements as $statement) {
         if (in_array(strtoupper($statement), ['START TRANSACTION', 'COMMIT'], true)) continue;
@@ -68,7 +90,7 @@ try {
     echo "Administrator login: admin (use its original password).\n";
     echo "All fixture account passwords: ClubTest2026!\n";
     echo "Existing admin@email.com credentials were not changed.\n";
-    echo "Run php server-deployment/tools/seed-test-data.php --check for consistency checks.\n";
+    echo "Run --check-fixture after loading fixtures. Run --check after applying the business integrity migration.\n";
 } catch (Throwable $error) {
     if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
     fwrite(STDERR, $error->getMessage().PHP_EOL);

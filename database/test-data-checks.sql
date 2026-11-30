@@ -1,3 +1,4 @@
+-- Fixture import checks only. For the live database run business-integrity-checks.sql.
 -- Run immediately after import, before editing fixtures through the website.
 -- Every failures value must be 0. Checks deliberately include rules absent from DDL.
 -- All queries also run in the offline SQLite verifier against an adapted schema.

@@ -1,4 +1,5 @@
--- Complete database schema for a fresh server deployment.
+-- Base database schema for a fresh server deployment.
+-- Then run migrations/20261129-business-integrity.sql before enabling website workflows.
 -- Create and select the target database before running this file.
 -- Includes 17 core tables and three tables for club applications, documents, and notifications.
 

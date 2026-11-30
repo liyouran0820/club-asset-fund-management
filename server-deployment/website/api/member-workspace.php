@@ -79,11 +79,11 @@ function member_workspace_page(array $user, array $membership, string $page, boo
   <title><?= $title ?> · 社团资产与经费</title>
   <link rel="stylesheet" href="<?= $asset('css/tabler.min.css') ?>">
   <link rel="stylesheet" href="<?= $asset('css/workspace-flat.css?v=20261124-merged') ?>">
-  <script defer src="<?= $asset('club-i18n.js?v=20261129-scope-i18n') ?>"></script>
+  <script defer src="<?= $asset('club-i18n.js?v=20261130-inventory-workflows') ?>"></script>
   <script defer src="<?= $asset('project-ui.js?v=20261123-member-links') ?>"></script>
   <script defer src="<?= $asset('club-auth.js?v=20261125-two-cover-types') ?>"></script>
   <script defer src="<?= $asset('club-docx.js?v=20261119-notifications-18') ?>"></script>
-  <script defer src="<?= $asset('club-forms.js?v=20261129-scope-i18n') ?>"></script>
+  <script defer src="<?= $asset('club-forms.js?v=20261130-inventory-workflows') ?>"></script>
   <link rel="stylesheet" href="<?= $asset('css/club-discovery.css?v=20261125-cartoon-buttons') ?>">
   <script defer src="<?= $asset('club-discovery.js?v=20261126-rejection-notes') ?>"></script>
   <script defer src="<?= $asset('workspace-motion.js?v=20261124-merged') ?>"></script>
