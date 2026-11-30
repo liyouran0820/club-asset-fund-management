@@ -16,6 +16,55 @@ A management website for student clubs that handles purchases, stock receipts, b
 | **Damage, repair, and sales** | Report damaged or lost items, track repair outcomes, and record sales. Item status updates as each case is processed. |
 | **Documents and reminders** | View and download business documents, withdraw pending requests, and see tasks, approval results, and overdue return reminders. The interface supports Chinese and English. |
 
+## Workflows
+
+### Purchase requests, stock receipts, and reimbursements
+
+Once the purchase order is recorded, the stock receipt and reimbursement can proceed independently.
+
+```mermaid
+flowchart TD
+    A(["Member submits a purchase request"]) --> B{"Club president reviews"}
+    B -->|Rejects| X(["Records the reason and closes the request"])
+    B -->|Approves| C["Buyer makes the purchase<br/>and records the purchase order"]
+    D(["Club president can purchase directly"]) --> C
+
+    C --> E(["Inventory manager receives stock<br/>by purchase line"])
+    C --> F["Buyer submits a reimbursement against the order<br/>with invoice details and images"]
+    F --> G{"Finance officer reviews"}
+    G -->|Rejects| H["Records the reason and returns the request"]
+    H -->|Buyer revises and resubmits| F
+    G -->|Approves| I["Finance officer confirms payment"]
+    I --> J(["Reimbursement marked as paid<br/>System records the purchase expense"])
+```
+
+### Borrowing and consumable requests
+
+```mermaid
+flowchart TD
+    A(["Choose an item from the inventory"]) --> B{"President or inventory manager<br/>requesting an item from their own club?"}
+    B -->|Yes| C["Record handover directly"]
+    B -->|No| D["Submit a borrow or consumable request"]
+    D --> E{"Owning club president reviews"}
+    D -->|Requester withdraws| X(["Close the request and release the item"])
+    E -->|Rejects and records the reason| X
+    E -->|Approves| F["Inventory manager hands over the item"]
+
+    C --> G{"Borrowing or consumable issue?"}
+    F --> G
+    G -->|Consumable issue| H(["Mark the consumable as collected"])
+    G -->|Borrowing| K["Borrower reports the return<br/>and selects intact, damaged, or lost"]
+
+    K --> L{"Inventory manager inspects the return"}
+    L -->|Intact| M(["Record the return and make the item available"])
+    L -->|Lost| O(["File a loss report and write off the item"])
+    L -->|Damaged| N["Link a damage report"]
+    N -->|Send for repair| P{"Repair result"}
+    P -->|Repaired| M
+    P -->|Still damaged| R(["Confirm the damage and write off the item"])
+    N -->|Beyond repair| R
+```
+
 ## Repository layout
 
 - [`server-deployment/`](server-deployment/README.md) contains the website, server schema, and command-line tools. To deploy, upload the contents of its `website/` directory.
