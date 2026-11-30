@@ -112,9 +112,7 @@ function inventory_availability(string $clubId): array {
 }
 
 function inventory_catalog(array $membership, array $clubIds, array $filters, int $offset): array {
-    $loanType = $filters['loan'] ?? '';
-    $loanPicker = $loanType !== '';
-    if (!$clubIds) return $loanPicker ? ['rows'=>[], 'more'=>false] : ['rows'=>[], 'more'=>false, 'total'=>0];
+    if (!$clubIds) return ['rows'=>[], 'more'=>false, 'total'=>0];
 
     $cross = ($filters['catalog'] ?? '') === 'cross';
     $canArchive = in_array($membership['role'], ['leader', 'inventory'], true);
@@ -136,15 +134,6 @@ function inventory_catalog(array $membership, array $clubIds, array $filters, in
         $conditions[] = "a.status<>'sold'";
     }
 
-    if ($loanPicker) {
-        $reserved = asset_reservation_sql();
-        $conditions[] = "a.status=? AND t.consumption_type=? AND NOT {$reserved} AND NOT EXISTS (
-            SELECT 1 FROM inventory_damage_and_loss_reports d
-            WHERE d.asset_id=a.asset_id AND d.status IN ('pending','under_repair'))";
-        $values[] = $loanType === 'borrow' ? 'available' : 'available_for_issue';
-        $values[] = $loanType === 'borrow' ? 'non_consumable' : 'consumable';
-    }
-
     $asset = $filters['asset'] ?? '';
     if ($asset !== '') {
         $conditions[] = 'a.asset_id=?';
@@ -158,43 +147,38 @@ function inventory_catalog(array $membership, array $clubIds, array $filters, in
             $values[] = $pattern;
             $values[] = strtoupper($pattern);
         }
-        if (!$loanPicker) {
-            $kind = ['非消耗品'=>'non_consumable', '消耗品'=>'consumable'][$filters['kind'] ?? ''] ?? null;
-            if ($kind !== null) {
-                $conditions[] = 't.consumption_type=?';
-                $values[] = $kind;
-            }
-            if ($state === 'available' || $state === 'unavailable') {
-                $conditions[] = $state === 'available'
-                    ? "({$effectiveStatus}) IN ('available','available_for_issue')"
-                    : "({$effectiveStatus}) NOT IN ('available','available_for_issue')";
-            } elseif ($canArchive && !$cross && in_array($state, ['available_only','available_for_issue','on_loan','issued','under_repair','written_off','sold','reserved_pending','reserved_approved'], true)) {
-                $conditions[] = "({$effectiveStatus})=?";
-                $values[] = $state === 'available_only' ? 'available' : $state;
-            }
+        $kind = ['非消耗品'=>'non_consumable', '消耗品'=>'consumable'][$filters['kind'] ?? ''] ?? null;
+        if ($kind !== null) {
+            $conditions[] = 't.consumption_type=?';
+            $values[] = $kind;
+        }
+        if ($state === 'available' || $state === 'unavailable') {
+            $conditions[] = $state === 'available'
+                ? "({$effectiveStatus}) IN ('available','available_for_issue')"
+                : "({$effectiveStatus}) NOT IN ('available','available_for_issue')";
+        } elseif ($canArchive && !$cross && in_array($state, ['available_only','available_for_issue','on_loan','issued','under_repair','written_off','sold','reserved_pending','reserved_approved'], true)) {
+            $conditions[] = "({$effectiveStatus})=?";
+            $values[] = $state === 'available_only' ? 'available' : $state;
         }
     }
 
     $location = !$cross && in_array($membership['role'], ['leader','inventory','finance'], true)
         ? 'a.storage_location' : 'NULL';
     $where = implode(' AND ', $conditions);
-    $columns = $loanPicker ? 'a.asset_id, a.club_id, c.club_name, t.item_name'
-        : "a.asset_id, c.club_name, t.item_name, t.consumption_type, {$location} AS storage_location, {$effectiveStatus} AS status";
-    $query = db()->prepare("SELECT {$columns}
+    $query = db()->prepare("SELECT a.asset_id, c.club_name, t.item_name, t.consumption_type,
+        {$location} AS storage_location, {$effectiveStatus} AS status
         FROM club_inventory_units a
         JOIN inventory_item_types t ON t.item_type_id=a.item_type_id
         JOIN student_clubs c ON c.club_id=a.club_id
         WHERE {$where} ORDER BY a.asset_id LIMIT 26 OFFSET {$offset}");
     $query->execute($values);
     $rows = $query->fetchAll();
-    $page = ['rows'=>array_slice($rows, 0, 25), 'more'=>count($rows)>25];
-    if ($loanPicker) return $page;
     $count = db()->prepare("SELECT COUNT(*) FROM club_inventory_units a
         JOIN inventory_item_types t ON t.item_type_id=a.item_type_id
         JOIN student_clubs c ON c.club_id=a.club_id
         WHERE {$where}");
     $count->execute($values);
-    return $page + ['total'=>(int)$count->fetchColumn()];
+    return ['rows'=>array_slice($rows, 0, 25), 'more'=>count($rows)>25, 'total'=>(int)$count->fetchColumn()];
 }
 
 function download_invoice(string $invoiceId, array $scope): never {
