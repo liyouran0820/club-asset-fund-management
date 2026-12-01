@@ -71,30 +71,15 @@
     const grid=document.querySelector('[data-membership-grid]');if(!grid)return;
     grid.replaceChildren();
     const roles={member:'普通成员',leader:'社长',inventory:'物资负责人',finance:'财务负责人'};
-    let profiles=new Map();
-    try {
-      const response=await fetch(new URL('api/discovery.php?action=clubs',appRoot),{cache:'no-store'});
-      if(response.ok){const catalog=await response.json();profiles=new Map(catalog.clubs.map(club=>[club.club_id,club]));}
-    } catch(error){console.warn('Club card images unavailable:',error);}
-    // The published showcase catalog defines the current club directory.
-    // Keep legacy membership rows for historical documents, but omit their cards.
-    if (!profiles.size) {
-      const response=await fetch(new URL('assets/showcase/clubs.json',appRoot),{cache:'no-store'});
-      if(!response.ok)throw Error('Could not load clubs. Please refresh the page.');
-      const catalog=await response.json();
-      profiles=new Map(catalog.map(club=>[club.id,{...club,club_name:club.name,showcase:true}]));
-    }
-    const visibleMemberships=data.memberships.filter(membership=>profiles.get(membership.club_id)?.showcase===true);
-    if(!visibleMemberships.length){
+    if(!data.memberships.length){
       const box=document.createElement('div');box.className='col-12';box.innerHTML='<div class="empty card"><div class="empty-icon"><svg xmlns="http://www.w3.org/2000/svg" class="icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M9 8h1m4 0h1M9 12h1m4 0h1"/></svg></div><p class="empty-title">No club memberships yet</p><p class="empty-subtitle text-secondary">Your account is ready. A club membership must be assigned before you can access club services.</p></div>';grid.append(box);return;
     }
-    for(const membership of visibleMemberships){
+    for(const membership of data.memberships){
       const col=document.createElement('div');col.className='col-md-6 col-xl-4';
       const card=document.createElement(membership.url ? 'a' : 'article');
       card.className='card member-club-card h-100';
       if(membership.url) card.href=membership.url;
-      const profile=profiles.get(membership.club_id);
-      const cover=window.clubFolderCover({...profile, ...membership},roles[membership.role] || membership.role);
+      const cover=window.clubFolderCover(membership,roles[membership.role] || membership.role);
       if (!membership.url) {
         const unavailable=document.createElement('p');unavailable.className='text-secondary mb-0';
         unavailable.textContent='此社团暂无可用工作台';cover.append(unavailable);
