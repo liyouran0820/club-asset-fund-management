@@ -1429,6 +1429,7 @@
     const formTitle=title[type];
     const editor=create('article','card card-lg mb-4');
     editor.id='club-record-form';
+    editor.classList.toggle('workspace-form-editor',['borrow','issue','purchase'].includes(type));
     const head=create('div','card-header px-4 py-3');
     head.append(create('h2','card-title h2 mb-0',formTitle));
     const form=create('form');
