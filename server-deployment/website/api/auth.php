@@ -8,6 +8,8 @@ try {
     start_session();
     $action=$_GET['action'] ?? 'me';
     if($_SERVER['REQUEST_METHOD']==='GET' && $action==='me') {
+        $csrf=$_SESSION['csrf'];
+        session_write_close();
         $user=current_user();$list=$user?memberships((int)$user['user_id']):[];
         foreach ($list as &$membership) {
             $clubId = rawurlencode($membership['club_id']);
@@ -15,7 +17,7 @@ try {
             $membership['workspaceUrl'] = app_url('/workspace.html?club='.$clubId);
         }
         unset($membership);
-        reply(['user'=>$user,'memberships'=>$list,'systemAdmin'=>$user !== null && is_system_admin((int)$user['user_id']),'csrf'=>$_SESSION['csrf']]);
+        reply(['user'=>$user,'memberships'=>$list,'systemAdmin'=>$user !== null && is_system_admin((int)$user['user_id']),'csrf'=>$csrf]);
     }
     if($_SERVER['REQUEST_METHOD']!=='POST')reply(['error'=>'Method not allowed.'],405);
     if(!str_starts_with($_SERVER['CONTENT_TYPE'] ?? '','application/json'))reply(['error'=>'JSON request required.'],415);

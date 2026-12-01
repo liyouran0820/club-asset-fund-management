@@ -10,6 +10,7 @@ header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
 
 start_session();
+session_write_close();
 $user = current_user();
 if ($user === null) {
     header('Location: '.app_url('/index.html'));

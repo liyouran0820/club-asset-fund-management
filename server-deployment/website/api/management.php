@@ -142,13 +142,14 @@ try {
     require_once __DIR__.'/bootstrap.php';
     require_once __DIR__.'/business-records.php';
     require_once __DIR__.'/stock-receipts.php';
+    $method = $_SERVER['REQUEST_METHOD'];
     start_session();
+    if ($method === 'GET') session_write_close();
     $user = current_user();
     if (!$user) management_reply(['error'=>'请先登录。'], 401);
     $userId = (int)$user['user_id'];
     $systemAdmin = is_system_admin($userId);
     $action = management_text($_GET, 'action');
-    $method = $_SERVER['REQUEST_METHOD'];
 
     if ($method === 'GET') {
         if ($action === 'overview') {

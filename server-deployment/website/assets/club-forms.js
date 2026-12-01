@@ -23,25 +23,50 @@
   const eventsScope='club-record-events-v1'+storageSuffix;
   const inboxScope='club-inbox-v1:'+encodeURIComponent(legacyStorage ? actor+'|'+club : actorId+'|'+clubId);
   const assetRoot = new URL('./', document.currentScript.src);
+  const pageParams=new URLSearchParams(location.search);
+  const purchasePage=page.dataset.page==='purchase';
+  const initialAction=pageParams.get('create');
+  const loanFormTypes=['borrow','issue'];
+  const initialLoanForm=page.dataset.page==='requests' && loanFormTypes.includes(initialAction);
+  const needsOwnStock=['damage','repair','sale'];
+  const includeInvoices=page.dataset.page==='reimbursement';
+  const receiptTimeout=20000;
   let serverSnapshot=[],serverEvents=[],serverInbox={messages:[],states:{}},workflowBusy=false;
-  let workflowQueue=Promise.resolve(),inboxSaveTimer;
-  async function businessRequest(action, data) {
+  let workflowQueue=Promise.resolve(),inboxSaveTimer,documentsLoaded=false,documentLoad;
+  async function businessRequest(action, data, {signal,receiptSubmit=false}={}) {
     const endpoint=new URL('../api/workflows.php',assetRoot);endpoint.searchParams.set('action',action);
-    const options={cache:'no-store'};
+    const options={cache:'no-store',signal};
+    if (!includeInvoices && action!=='inbox') endpoint.searchParams.set('view','compact');
+    if (purchasePage && action!=='inbox') endpoint.searchParams.set('purchase_progress','1');
+    if (receiptSubmit) endpoint.searchParams.set('receipt_submit','1');
     if(data) {
-      const authResponse=await fetch(new URL('../api/auth.php?action=me',assetRoot),{cache:'no-store'});
-      const session=await authResponse.json();if(!session.user)throw Error('Please sign in again.');
+      const authResponse=await fetch(new URL('../api/auth.php?action=me',assetRoot),{cache:'no-store',signal});
+      const session=await authResponse.json();if(!session?.user)throw Error('Please sign in again.');
       options.method='POST';options.headers={'Content-Type':'application/json','X-CSRF-Token':session.csrf};options.body=JSON.stringify({club:clubId,...data});
     }else endpoint.searchParams.set('club',clubId);
     const response=await fetch(endpoint,options);let result;
-    try { result=await response.json(); }catch { throw Error('The business service returned an invalid response.'); }
-    if(!response.ok || result.ok!==true)throw Error(result.error || 'The database request failed.');return result;
+    try { result=await response.json(); }
+    catch (error) { if (signal?.aborted) throw error;throw Error('The business service returned an invalid response.'); }
+    if(!response.ok || result?.ok!==true)throw Object.assign(Error(result?.error || 'The database request failed.'),{httpStatus:response.status});
+    return result;
   }
   function applyServer(result) {
     records=readRecords(JSON.stringify(result.records));serverSnapshot=structuredClone(records);serverEvents=result.events || [];
     serverInbox=result.inbox || {messages:[],states:{}};
+    documentsLoaded=true;
   }
-  async function reloadDocuments(){applyServer(await businessRequest('list'));}
+  function reloadDocuments() {
+    if (!documentLoad) {
+      const generation=cacheGeneration;
+      const signal=purchasePage ? AbortSignal.timeout(receiptTimeout) : undefined;
+      documentLoad=businessRequest('list',undefined,{signal}).then(result=>{
+        if (generation!==cacheGeneration) return;
+        applyServer(result);
+        cacheDocuments(result.records);
+      }).finally(()=>{documentLoad=null;});
+    }
+    return documentLoad;
+  }
 
   function workspaceHref(section, params = location.search) {
     const url = new URL('../club.php', assetRoot);
@@ -54,6 +79,9 @@
     '今天你要和我们一起创造什么？':'What will you build with us today?',
     '此工作台的单据保存在当前浏览器。':'Documents in this workspace are saved in this browser.',
     '正在读取物品目录…':'Loading inventory…',
+    '正在加载物品…':'Loading items…',
+    '库存刷新失败，当前显示的是缓存。':'Inventory could not be refreshed. Showing cached results.',
+    '重试':'Retry',
     '无法读取数据库库存。':'Unable to load inventory from the database.',
     '当前数据库缺少库存业务表。':'The configured database is missing the inventory tables.',
     '库存分页':'Inventory pages',
@@ -80,6 +108,26 @@
     '驳回采购申请':'Decline Purchase Application',
     '已申请待审批':'Reserved · Pending Approval',
     '待发放':'Awaiting Handover',
+    '正在提交…':'Submitting…',
+    '审批提交失败，请重试。':'Approval could not be submitted. Please try again.',
+    '入库明细 ':'Receipt Line ',
+    '入库提交失败，请重试。':'Stock receipt could not be submitted. Please try again.',
+    '入库请求超时，请重试确认。重试会沿用原单号，避免重复入库。':'Receipt request timed out. Confirm again to retry with the same receipt references.',
+    '无法核实入库结果，请重试。':'Unable to verify the receipt. Please try again.',
+    '正在办理另一张单据，请稍后重试。':'Another document is being processed. Try again shortly.',
+    '正在读取单据…':'Loading documents…',
+    '无法读取最新单据，请重试。':'Unable to load the latest documents. Please try again.',
+    '采购申请':'Purchase Applications',
+    '全部':'All',
+    '待入库':'Awaiting Receipt',
+    '部分入库':'Partially Received',
+    '已入库':'Received',
+    '已入库 / 总数':'Received / Ordered',
+    '状态筛选':'Status Filters',
+    '输入采购单号':'Enter purchase order number',
+    '没有符合条件的单据':'No matching documents',
+    '单据分页':'Document pages',
+    '显示范围':'Showing',
     '上一页':'Previous',
     '下一页':'Next',
   });
@@ -88,69 +136,173 @@
     under_repair:'维修中', written_off:'已报废', sold:'已出售',
     reserved_pending:'已申请待审批', reserved_approved:'待发放',
   };
-  let catalog, availability, inventoryError;
+  const workspaceCachePrefix='club-workspace-preload-v1:';
+  const workspaceCacheKey=workspaceCachePrefix+JSON.stringify([assetRoot.href,actorId,clubId,role]);
+  const firstPageRequests=new Map();
+  let cacheGeneration=0, ownStockRequest, cacheEnabled=true;
+  let catalog, catalogContent, availability, inventoryError;
   let formStock = [];
-  async function loadFormStock() {
-    const items = [];
-    for (const section of ['own','cross']) {
-      let offset = 0, more;
-      do {
-        const endpoint = new URL('../api/management.php', assetRoot);
-        endpoint.searchParams.set('action','inventory');
-        endpoint.searchParams.set('club',clubId);
-        endpoint.searchParams.set('catalog',section);
-        endpoint.searchParams.set('offset',String(offset));
-        const response = await fetch(endpoint,{cache:'no-store'});
-        const result = await response.json();
-        if (!response.ok) throw Error(result.error || '无法读取数据库库存。');
-        items.push(...result.rows.map(item=>({
-          id:item.asset_id,club:item.club_name,name:item.item_name,
-          kind:item.consumption_type==='consumable'?'消耗品':'非消耗品',
-          status:databaseStatuses[item.status],location:item.storage_location || '—',
-        })));
-        offset += result.rows.length;
-        more = result.more;
-        if (more && !result.rows.length) throw Error('无法读取数据库库存。');
-      } while (more);
-    }
-    formStock = items;
+
+  function readWorkspaceCache() {
+    try { return JSON.parse(sessionStorage.getItem(workspaceCacheKey)) ?? {}; }
+    catch { return {}; }
   }
-  async function loadDatabaseInventory() {
-    const endpoint = new URL('../api/management.php', assetRoot);
-    endpoint.searchParams.set('action','inventory');
-    endpoint.searchParams.set('club',clubId);
-    const params = new URLSearchParams(location.search);
+  function writeWorkspaceCache(values) {
+    if (!cacheEnabled) return;
+    try { sessionStorage.setItem(workspaceCacheKey,JSON.stringify({...readWorkspaceCache(),...values})); }
+    catch {}
+  }
+  function cacheDocuments(records) {
+    writeWorkspaceCache({records:records.map(({images,invoices,...record})=>record)});
+  }
+  function cachedInventoryPage(section) {
+    return readWorkspaceCache().pages?.[section] ?? null;
+  }
+  function clearInventoryCache() {
+    cacheGeneration++;
+    firstPageRequests.clear();
+    ownStockRequest=null;
+    writeWorkspaceCache({pages:{},ownStock:null});
+  }
+  function stockItems(result) {
+    return result.rows.map(item=>({
+      id:item.asset_id,club:item.club_name,name:item.item_name,
+      kind:item.consumption_type==='consumable'?'消耗品':'非消耗品',
+      status:databaseStatuses[item.status],location:item.storage_location || '—',
+    }));
+  }
+  async function fetchInventory(params,signal) {
+    const endpoint=new URL('../api/management.php',assetRoot);
+    endpoint.search=new URLSearchParams({action:'inventory',club:clubId,...params});
+    const response=await fetch(endpoint,{cache:'no-store',signal});
+    const result=await response.json();
+    if (!response.ok) throw Error(result.error || '无法读取数据库库存。');
+    return result;
+  }
+  function fetchLoanOptions(type,filters,signal) {
+    return fetchInventory({action:'inventory_options',kind:type,...filters},signal);
+  }
+  function fetchInventoryFirstPage(section) {
+    if (!firstPageRequests.has(section)) {
+      const generation=cacheGeneration;
+      const request=fetchInventory({catalog:section}).then(result=>{
+        if (generation===cacheGeneration) {
+          const pages=readWorkspaceCache().pages ?? {};
+          const rows=result.rows.map(({asset_id,club_name,item_name,consumption_type,status})=>({
+            asset_id,club_name,item_name,consumption_type,status,
+          }));
+          pages[section]={rows,more:result.more,total:result.total};
+          writeWorkspaceCache({pages});
+        }
+        return result;
+      }).finally(()=>{
+        if (firstPageRequests.get(section)===request) firstPageRequests.delete(section);
+      });
+      firstPageRequests.set(section,request);
+    }
+    return firstPageRequests.get(section);
+  }
+  function preloadInventory(section) {
+    if (!document.hidden && !navigator.connection?.saveData && !cachedInventoryPage(section)) {
+      void fetchInventoryFirstPage(section).catch(()=>{});
+    }
+  }
+  function catalogFirstPage(params) {
+    if (['asset','q','kind','status','offset'].some(key=>params.has(key))) return null;
+    const section=params.get('catalog') || 'own';
+    return ['own','cross'].includes(section)?section:null;
+  }
+  function preloadWorkspaceForLink(event) {
+    const link=event.target.closest('a[href]');
+    if (!link) return;
+    if (link.hash==='#nav-assets' || link.hash==='#nav-requests') {
+      preloadInventory('own');
+      return;
+    }
+    if (link.hash==='#nav-asset-service' && ['leader','inventory'].includes(role)) {
+      preloadOwnStock();
+      return;
+    }
+    if (link.origin!==location.origin) return;
+    const params=new URL(link.href).searchParams;
+    if (params.get('club')!==clubId) return;
+    if (params.get('page')==='assets') {
+      const section=catalogFirstPage(params);
+      if (section) preloadInventory(section);
+    } else if (needsOwnStock.includes(params.get('create'))) {
+      preloadOwnStock();
+    }
+  }
+  document.addEventListener('pointerover',preloadWorkspaceForLink);
+  document.addEventListener('focusin',preloadWorkspaceForLink);
+  document.addEventListener('click',event=>{
+    if (event.target.closest('[data-logout]')) cacheEnabled=false;
+  });
+
+  async function loadStockScope(section) {
+    const first=await fetchInventoryFirstPage(section);
+    const items=stockItems(first);
+    let page=first;
+    while (page.more) {
+      if (!page.rows.length) throw Error('无法读取数据库库存。');
+      page=await fetchInventory({catalog:section,offset:items.length});
+      items.push(...stockItems(page));
+    }
+    return items;
+  }
+  async function loadFormStock() {
+    const [own,cross]=await Promise.all([loadOwnStock(),loadStockScope('cross')]);
+    formStock=[...own,...cross];
+  }
+  function loadOwnStock() {
+    if (!ownStockRequest) {
+      const generation=cacheGeneration;
+      const request=loadStockScope('own').then(items=>{
+        if (generation===cacheGeneration) {
+          const ownStock=items.map(({location,...item})=>item);
+          writeWorkspaceCache({ownStock});
+        }
+        return items;
+      }).finally(()=>{
+        if (ownStockRequest===request) ownStockRequest=null;
+      });
+      ownStockRequest=request;
+    }
+    return ownStockRequest;
+  }
+  function preloadOwnStock() {
+    if (!document.hidden && !navigator.connection?.saveData && !readWorkspaceCache().ownStock) {
+      void loadOwnStock().catch(()=>{});
+    }
+  }
+  function setCatalog(result) {
+    catalog={items:stockItems(result),more:result.more,total:result.total};
+  }
+  async function loadDatabaseInventory(documentsReady) {
+    const filters={};
+    const params=new URLSearchParams(location.search);
     const stateFilter=catalogPage?params.get('status'):null;
     if (catalogPage) {
       for (const key of ['catalog','asset','q','kind','status','offset']) {
-        if (params.has(key) && !(stateFilter && (key==='offset' || (key==='status' && stateFilter!=='sold')))) endpoint.searchParams.set(key,params.get(key));
+        if (params.has(key) && !(stateFilter && (key==='offset' || (key==='status' && stateFilter!=='sold')))) filters[key]=params.get(key);
       }
     } else {
-      endpoint.searchParams.set('summary','1');
+      filters.summary='1';
     }
     try {
-      const response = await fetch(endpoint,{cache:'no-store'});
-      const result = await response.json();
-      if (!response.ok) throw Error(result.error || '无法读取数据库库存。');
+      const section=catalogPage && catalogFirstPage(params);
+      const result=await (section?fetchInventoryFirstPage(section):fetchInventory(filters));
       if(catalogPage && stateFilter && !params.has('asset')) {
-        let offset=result.rows.length;
         while(result.more) {
-          endpoint.searchParams.set('offset',String(offset));
-          const nextResponse=await fetch(endpoint,{cache:'no-store'}),next=await nextResponse.json();
-          if(!nextResponse.ok || (next.more && !next.rows.length))throw Error(next.error || '无法读取数据库库存。');
-          result.rows.push(...next.rows);offset+=next.rows.length;result.more=next.more;
+          if (!result.rows.length) throw Error('无法读取数据库库存。');
+          const next=await fetchInventory({...filters,offset:result.rows.length});
+          if (next.more && !next.rows.length) throw Error('无法读取数据库库存。');
+          result.rows.push(...next.rows);result.more=next.more;
         }
       }
       if (catalogPage) {
-        catalog = {
-          items:result.rows.map(item=>({
-            id:item.asset_id, club:item.club_name, name:item.item_name,
-            kind:item.consumption_type==='consumable'?'消耗品':'非消耗品',
-            status:databaseStatuses[item.status], location:item.storage_location || '—',
-          })),
-          more:result.more,
-          total:result.total,
-        };
+        if (stateFilter || params.has('asset')) await documentsReady;
+        setCatalog(result);
         if(stateFilter && !params.has('asset')) {
           const matched=inventory(catalog.items).filter(item=>{
             const available=['可借','可领用'].includes(item.status);
@@ -240,10 +392,15 @@
     const legacy=localStorage.getItem(scope);
     if(legacy && legacy!=='[]' && !localStorage.getItem('club-legacy-backup-20261126:'+clubId))localStorage.setItem('club-legacy-backup-20261126:'+clubId,legacy);
   } catch {}
-  try { await reloadDocuments(); }
-  catch(error) {
-    region.replaceChildren();const message=document.createElement('div');message.className='alert alert-danger';message.textContent=error.message;region.append(message);
-    document.querySelectorAll('[data-create-action]').forEach(link=>{link.classList.add('disabled');link.setAttribute('aria-disabled','true');});return;
+  const cachedRecords=readWorkspaceCache().records;
+  if (Array.isArray(cachedRecords)) records=readRecords(JSON.stringify(cachedRecords));
+  const initialDocuments=reloadDocuments();
+  if (!catalogPage && !initialLoanForm && !cachedRecords) {
+    try { await initialDocuments; }
+    catch(error) {
+      region.replaceChildren();const message=document.createElement('div');message.className='alert alert-danger';message.textContent=error.message;region.append(message);
+      document.querySelectorAll('[data-create-action]').forEach(link=>{link.classList.add('disabled');link.setAttribute('aria-disabled','true');});return;
+    }
   }
   const create = (tag, cls, text) => {
     const node = document.createElement(tag);
@@ -287,10 +444,14 @@
   }
   function assetSuffix(number){if(!Number.isSafeInteger(number)||number<1||number>6759999)throw Error('资产编号容量不足。');const letters=Math.floor(number/10000);return String.fromCharCode(65+Math.floor(letters/26),65+letters%26)+String(number%10000).padStart(4,'0');}
   function receivedUnits(order,index){return records.filter(r=>r.type==='receipt'&&r.order===order).reduce((sum,r)=>sum+(r.fullOrder?(r.receiptLines||[]).filter(line=>line.lineIndex===index).reduce((n,line)=>n+line.units,0):(r.lineIndex===index?r.units:0)),0);}
+  function remainingReceiptUnits(order,index) {
+    const line=order.lines[index];
+    return line.remainingUnits ?? Math.max(0,line.units-receivedUnits(order.id,index));
+  }
   function orders(type) {
     return records.filter(r => r.type === 'purchase')
       .filter(r => r.club === club && (type !== 'reimburse' || isActor(r)))
-      .filter(r=>type!=='receipt'||r.lines?.some((line,index)=>line.units>receivedUnits(r.id,index)));
+      .filter(r=>type!=='receipt'||r.lines?.some((_,index)=>remainingReceiptUnits(r,index)>0));
   }
   function availableReimbursementOrders() {
     return orders('reimburse').filter(order=>!records.some(r=>
@@ -305,7 +466,7 @@
   function validReimbursement(record) {
     const amount=rowValue(record,'申请金额');
     const limit=reimbursementLimit(record);
-    return amount!==undefined && Number.isFinite(Number(amount)) && Number(amount)>=0 &&
+    return amount!==undefined && Number.isFinite(Number(amount)) && Number(amount)>0 &&
       limit!==null && cents(amount)<=cents(limit);
   }
   const starterStock = [
@@ -384,15 +545,56 @@
     }
     if(!changes.length)return;
     applyServer(await businessRequest('commit',{changes}));
+    if (changes.some(({document})=>document.type==='receipt' || loanFormTypes.includes(document.type) || needsOwnStock.includes(document.type))) {
+      clearInventoryCache();
+    }
+    cacheDocuments(records);
   }
-  function withLatestRecords(callback) {
+  function queueWorkflow(callback) {
     const run=async()=>{
       workflowBusy=true;
-      try { await reloadDocuments();return await callback(); }
-      catch(error){try{await reloadDocuments();}catch{}throw error;}
+      try { return await callback(); }
       finally {workflowBusy=false;}
     };
     const pending=workflowQueue.then(run,run);workflowQueue=pending.catch(()=>{});return pending;
+  }
+  function withLatestRecords(callback) {
+    return queueWorkflow(async()=>{
+      try { await reloadDocuments();return await callback(); }
+      catch(error){try{await reloadDocuments();}catch{}throw error;}
+    });
+  }
+  function receiptBatchExists(result,drafts) {
+    const receipts=new Set((result.receipts || result.records || []).filter(record=>record.type==='receipt').map(record=>record.id));
+    return drafts.every(draft=>receipts.has(draft.id));
+  }
+  function applyReceiptResult(result) {
+    if (result.records) {
+      applyServer(result);
+    } else {
+      const replacements=new Map(result.receipts.map(receipt=>[receipt.id,receipt]));
+      const receivedLines=new Map();
+      for (const receipt of result.receipts) {
+        const indexes=receivedLines.get(receipt.order) || new Set();
+        for (const {lineIndex} of receipt.receiptLines) indexes.add(lineIndex);
+        receivedLines.set(receipt.order,indexes);
+      }
+      const updated=serverSnapshot.map(record=>{
+        if (replacements.has(record.id)) {
+          const receipt=replacements.get(record.id);
+          replacements.delete(record.id);
+          return receipt;
+        }
+        const receiptProgress=record.type==='purchase' && result.purchaseProgress?.[record._entityId];
+        if (!receiptProgress) return record;
+        const indexes=receivedLines.get(record.id);
+        const lines=record.lines.map((line,index)=>indexes?.has(index) ? {...line,remainingUnits:0} : line);
+        return {...record,receiptProgress,lines};
+      });
+      applyServer({records:[...updated,...replacements.values()],events:serverEvents,inbox:serverInbox});
+    }
+    clearInventoryCache();
+    cacheDocuments(records);
   }
   const dateFormat = new Intl.DateTimeFormat('zh-CN', {
     year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
@@ -410,8 +612,8 @@
     const parts=Object.fromEntries(dateFormat.formatToParts(date).map(({type,value})=>[type,value]));
     return `${parts.year} 年 ${parts.month} 月 ${parts.day} 日 ${parts.hour}:${parts.minute}`;
   }
-  function assetOptions(type,owner=club,direct=false,ignoredRecord=null) {
-    return inventory(null,ignoredRecord).filter(i=>type==='borrow' ? i.status==='可借' : i.status==='可领用');
+  function assetOptions(type,ignoredRecord=null,stock=null) {
+    return inventory(stock,ignoredRecord).filter(i=>type==='borrow' ? i.status==='可借' : i.status==='可领用');
   }
   function approvedRequests() {
     const registered = new Set(records.filter(r=>r.type==='purchase').map(r=>r.requestId));
@@ -463,10 +665,14 @@
   }
   const recordStatus=record=>record.status || (isLoan(record) || record.type==='purchase-request'?'待审批':record.type==='reimburse'?'待审核':'已登记');
   const ownsRecord=record=>isActor(record) && record.club===club;
+  const canReportReturn=record=>record.type==='borrow' && record.document==='execution' &&
+    ownsRecord(record) && ['已发放','已报损待确认'].includes(recordStatus(record)) && !record.returnedAtIso && !record.returnedAt;
+  const hasOpenLoan=asset=>records.some(loan=>loan.type==='borrow' && loan.document==='execution' && assetOf(loan)===asset &&
+    (loan.status==='待归还验收' || (['已发放','已报损待确认'].includes(loan.status) && !loan.returnedAtIso && !loan.returnedAt)));
   const isApplication=record=>(isLoan(record) && record.document==='application') || ['purchase-request','reimburse'].includes(record.type);
   const isPendingApplication=record=>isApplication(record) && recordStatus(record)===(record.type==='reimburse'?'待审核':'待审批');
   const canWithdraw=record=>ownsRecord(record) && isPendingApplication(record);
-  const statusColor=status=>['已出售','已撤回'].includes(status)?'secondary':['已损坏','已丢失','已驳回','维修失败'].includes(status)?'red':['已归还','已修复','已通过','已付款','已登记'].includes(status)?'green':'blue';
+  const statusColor=status=>['已出售','已撤回'].includes(status)?'secondary':['已损坏','已丢失','已驳回','维修失败'].includes(status)?'red':['已归还','已修复','已通过','已付款','已登记','已入库'].includes(status)?'green':status==='部分入库'?'yellow':'blue';
   function icon(name) {
     const paths={box:'<path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/>',
       clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -498,7 +704,7 @@
         if(record.status==='待付款')add(record,'确认付款');
       }
       if(!own || !canViewRecord(record))continue;
-      if(record.type==='borrow' && record.document==='execution' && record.status==='已发放')add(record,record.direct?'直接归还':'申请归还');
+      if(canReportReturn(record))add(record,'申请归还');
       if(record.type==='purchase-request' && role!=='leader' && record.status==='已通过' && !records.some(order=>order.type==='purchase' && order.requestId===record.id)) {
         const query=new URLSearchParams(location.search);query.delete('document');query.set('create','purchase');query.set('request',record.id);add(record,'实际采购登记',workspaceHref('purchase',query));
       }
@@ -536,6 +742,7 @@
     inboxSaveTimer=setTimeout(()=>void businessRequest('inbox',{state}).catch(error=>console.error('Inbox save:',error)),400);
   }
   function renderNotifications(markRead=false) {
+    if (!documentsLoaded) return;
     const placeholder=document.querySelector('[data-live-notifications]');
     const menu=placeholder?.parentElement || document.querySelector('[data-notification-menu]');
     if(!menu)return;
@@ -654,15 +861,184 @@
     }
     header.append(tabs);activity.append(header,panels);recordList.append(activity);
   }
-  function renderRecords() {
+  function purchaseRecordStatus(record) {
+    const progress=record.receiptProgress;
+    if (record.type!=='purchase' || !progress) return recordStatus(record);
+    if (progress.received===0) return '待入库';
+    return progress.received<progress.ordered ? '部分入库' : '已入库';
+  }
+  function recordTable(items, type) {
+    const responsive=create('div','table-responsive');
+    const table=create('table','table table-vcenter card-table');
+    const head=create('thead'),titles=create('tr');
+    const labels=['单据编号','提交人','创建时间','状态'];
+    if (type==='receipt') labels.splice(1,0,'采购单号');
+    if (type==='purchase') labels.splice(-1,0,'已入库 / 总数');
+    for (const label of labels) {
+      const column=create('th','',label);
+      column.scope='col';
+      titles.append(column);
+    }
+    head.append(titles);
+    const rows=create('tbody');
+    for (const record of items) {
+      const line=create('tr'),documentCell=create('td');
+      const button=action(record.id,'btn btn-link p-0 text-start fw-medium');
+      button.setAttribute('aria-label',record.id+' · '+labelFor(record)+' · '+record.actor);
+      documentCell.append(button);
+      if (record.type==='borrow' && record.status?.startsWith('已归还')) {
+        const returned=record.returnedAtIso || record.returnedAt;
+        documentCell.append(create('span','d-block text-secondary','实际归还时间：'+(returned ? displayTime(returned) : '未记录')));
+      }
+      button.addEventListener('click',()=>{
+        if (documentsLoaded) { showRecord(record);return; }
+        void reloadDocuments().then(()=>{
+          const current=records.find(item=>item.id===record.id && canViewRecord(item));
+          if (current) showRecord(current);
+        },error=>notify(error.message));
+      });
+      line.append(documentCell);
+      if (type==='receipt') line.append(create('td','text-nowrap',record.order || '—'));
+      line.append(create('td','',record.actor),create('td','text-secondary',displayTime(record.date)));
+      if (type==='purchase') {
+        const {receiptProgress}=record;
+        const quantity=receiptProgress ? receiptProgress.received+' / '+receiptProgress.ordered : '—';
+        line.append(create('td','text-nowrap',quantity));
+      }
+      const state=type==='purchase' ? purchaseRecordStatus(record) : recordStatus(record);
+      const stateCell=create('td');
+      stateCell.append(create('span','badge bg-'+statusColor(state)+'-lt',state));
+      line.append(stateCell);
+      rows.append(line);
+    }
+    table.append(head,rows);
+    responsive.append(table);
+    return responsive;
+  }
+
+  let purchaseList;
+  function createPurchaseList() {
+    const root=create('div','card mb-4');
+    const header=create('div','card-header');
+    const tabs=create('div','nav nav-tabs card-header-tabs flex-wrap');
+    tabs.setAttribute('role','tablist');
+    tabs.setAttribute('aria-label','单据类型');
+    const panel=create('section');
+    panel.id='purchase-document-panel';
+    panel.setAttribute('role','tabpanel');
+    const searchWrap=create('div','mb-3');
+    const searchLabel=create('label','d-inline-flex align-items-center gap-2 flex-wrap mb-0','采购单号');
+    const search=create('input','form-control form-control-sm w-auto');
+    search.type='search';search.placeholder='输入采购单号';
+    searchLabel.append(search);searchWrap.append(searchLabel);
+    const content=create('div');
+    const pager=create('nav','d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3');
+    pager.setAttribute('aria-label','单据分页');
+    const summary=create('span','text-secondary small');
+    summary.setAttribute('role','status');
+    const controls=create('div','d-flex align-items-center gap-2');
+    const previous=action('上一页','btn btn-sm btn-outline-secondary');
+    const next=action('下一页','btn btn-sm btn-outline-secondary');
+    const pageNumber=create('span','small text-secondary');
+    controls.append(previous,pageNumber,next);pager.append(summary,controls);
+    const groups=[
+      {type:'purchase-request',label:'采购申请',filter:'待审批',statuses:['全部','待审批','已通过','已驳回','已撤回']},
+      {type:'purchase',label:'采购单',filter:'全部',statuses:['全部','待入库','部分入库','已入库']},
+      {type:'receipt',label:'入库单'},
+    ];
+    let active=groups.find(group=>group.type===initialAction) || groups[0];
+    let items=[],currentPage=1;
+    const pageSize=10;
+
+    function refresh() {
+      const source=items.filter(record=>record.type===active.type).toReversed();
+      const statusCounts=new Map();
+      for (const record of source) {
+        const status=purchaseRecordStatus(record);
+        statusCounts.set(status,(statusCounts.get(status) || 0)+1);
+      }
+      for (const group of groups) {
+        const selected=group===active;
+        group.tab.classList.toggle('active',selected);
+        group.tab.setAttribute('aria-selected',String(selected));
+        group.tab.tabIndex=selected?0:-1;
+        if (group.filterWrap) group.filterWrap.hidden=!selected;
+      }
+      panel.setAttribute('aria-labelledby',active.tab.id);
+      searchWrap.hidden=active.type!=='receipt';
+      for (const {status,button,count} of active.buttons ?? []) {
+        const selected=status===active.filter;
+        button.setAttribute('aria-pressed',String(selected));
+        button.classList.toggle('btn-primary',selected);
+        button.classList.toggle('btn-outline-secondary',!selected);
+        count.textContent=String(status==='全部' ? source.length : statusCounts.get(status) || 0);
+      }
+      const query=search.value.trim().normalize('NFKC').toUpperCase();
+      const matches=source.filter(record=>active.type==='receipt'
+        ? (record.order || '').toUpperCase().includes(query)
+        : active.filter==='全部' || purchaseRecordStatus(record)===active.filter);
+      const pages=Math.max(1,Math.ceil(matches.length/pageSize));
+      currentPage=Math.min(currentPage,pages);
+      const offset=(currentPage-1)*pageSize;
+      const displayed=matches.slice(offset,offset+pageSize);
+      content.replaceChildren(displayed.length ? recordTable(displayed,active.type)
+        : create('div','empty',source.length ? '没有符合条件的单据' : '暂无单据'));
+      const range=displayed.length ? (offset+1)+'–'+(offset+displayed.length) : '0';
+      summary.replaceChildren(create('span','','显示范围'),' '+range+' / '+matches.length);
+      pageNumber.textContent=currentPage+' / '+pages;
+      previous.disabled=currentPage===1;
+      next.disabled=currentPage===pages;
+    }
+    for (const [index,group] of groups.entries()) {
+      const tab=action(group.label,'nav-link');
+      tab.id='purchase-tab-'+group.type;
+      tab.setAttribute('role','tab');tab.setAttribute('aria-controls',panel.id);
+      tab.addEventListener('click',()=>{
+        if (active===group) return;
+        active=group;currentPage=1;
+        if (!workflowBusy && !dismissActionReview && recordPanel.querySelector('#printable-record')) displayCard();
+        refresh();
+      });
+      tab.addEventListener('keydown',event=>{
+        const target={ArrowLeft:(index+groups.length-1)%groups.length,ArrowRight:(index+1)%groups.length,Home:0,End:groups.length-1}[event.key];
+        if (target===undefined) return;
+        event.preventDefault();
+        groups[target].tab.click();groups[target].tab.focus();
+      });
+      group.tab=tab;tabs.append(tab);
+      if (!group.statuses) continue;
+      const wrap=create('div','mb-3');
+      const filters=create('div','d-flex flex-wrap gap-2');
+      filters.setAttribute('role','group');filters.setAttribute('aria-label','状态筛选');
+      group.filterWrap=wrap;
+      group.buttons=group.statuses.map(status=>{
+        const button=action(status,'btn btn-sm');
+        const count=create('span','ms-1');
+        button.append(count);filters.append(button);
+        button.addEventListener('click',()=>{group.filter=status;currentPage=1;refresh();});
+        return {status,button,count};
+      });
+      wrap.append(filters);panel.append(wrap);
+    }
+    search.addEventListener('input',()=>{currentPage=1;refresh();});
+    previous.addEventListener('click',()=>{currentPage--;refresh();});
+    next.addEventListener('click',()=>{currentPage++;refresh();});
+    header.append(tabs);panel.append(searchWrap,content,pager);root.append(header,panel);
+    return {root,render(nextItems,type){
+      items=nextItems;
+      const group=groups.find(group=>group.type===type);
+      if (group && group!==active) { active=group;currentPage=1; }
+      refresh();
+    }};
+  }
+
+  function renderRecords(purchaseType) {
     renderNotifications();
-    recordList.replaceChildren();
     if (catalogPage) {
       if (sharedCatalog && !catalog) {
-        recordList.append(create('p',inventoryError?'alert alert-danger':'text-secondary',inventoryError || '正在读取物品目录…'));
+        recordList.replaceChildren(create('p',inventoryError?'alert alert-danger':'text-secondary',inventoryError || '正在读取物品目录…'));
         return;
       }
-      const grid=create('div','card card-body');
       const query=new URLSearchParams(location.search);
       const cross=query.get('catalog')==='cross';
       const canSeeArchive=['leader','inventory'].includes(role);
@@ -689,37 +1065,45 @@
         const matchesState=!stateFilter || (stateFilter==='available'?available:stateFilter==='unavailable'?!available:item.status===stateFilter);
         return matchesSearch && (!kindFilter || item.kind===kindFilter) && matchesState;
       });
-      grid.append(create('h2','card-title mb-3',selected?'物品详情':'实物库存'));
-      if (selected) {
-        const back=create('a','btn btn-outline-secondary mb-3 align-self-start','返回物品目录');
-        const params=new URLSearchParams(query);params.delete('asset');
-        back.href=workspaceHref('assets',params);grid.append(back);
-      } else {
-        const links=create('div','btn-list mb-3');
-        const filters=[['本社团','own'],['跨社团借领','cross'],['已出售','sold']];
-        if (canSeeArchive) filters.push([databaseInventory?'报废档案':'损坏与丢失档案','archive']);
-        for (const [text,value] of filters) {
-          const link=create('a',value===(localCatalog?'local':sold?'sold':archive?'archive':cross?'cross':'own')?'btn btn-primary':'btn',text);
-          const params=new URLSearchParams(query);params.set('catalog',value);params.delete('asset');params.delete('offset');params.delete('status');
-          link.href=workspaceHref('assets',params);links.append(link);
+      if (!catalogContent) {
+        const grid=create('div','card card-body');
+        grid.append(create('h2','card-title mb-3',selected?'物品详情':'实物库存'));
+        if (selected) {
+          const back=create('a','btn btn-outline-secondary mb-3 align-self-start','返回物品目录');
+          const params=new URLSearchParams(query);params.delete('asset');
+          back.href=workspaceHref('assets',params);grid.append(back);
+        } else {
+          const links=create('div','btn-list mb-3');
+          const filters=[['本社团','own'],['跨社团借领','cross'],['已出售','sold']];
+          if (canSeeArchive) filters.push([databaseInventory?'报废档案':'损坏与丢失档案','archive']);
+          for (const [text,value] of filters) {
+            const link=create('a',value===(localCatalog?'local':sold?'sold':archive?'archive':cross?'cross':'own')?'btn btn-primary':'btn',text);
+            const params=new URLSearchParams(query);params.set('catalog',value);params.delete('asset');params.delete('offset');params.delete('status');
+            link.href=workspaceHref('assets',params);links.append(link);
+          }
+          grid.append(links);
+          const filtersForm=create('form','row g-3 align-items-end mb-4');filtersForm.setAttribute('aria-label','物品筛选');
+          const [searchBox,searchInput]=field('搜索物品','search');searchInput.required=false;searchInput.value=search;searchInput.placeholder='名称或资产编号';
+          if (sharedCatalog) searchInput.maxLength=150;
+          const [kindBox,kindInput]=field('消耗属性','kind',[['非消耗品','非消耗品'],['消耗品','消耗品']]);kindInput.required=false;kindInput.options[0].text='全部类型';kindInput.value=kindFilter;
+          const [stateBox,stateInput]=field('状态','direction',stateChoices);stateInput.required=false;stateInput.options[0].text='全部状态';stateInput.value=stateFilter;
+          for(const [box,size] of [[searchBox,'col-md-4'],[kindBox,'col-md-3'],[stateBox,'col-md-3']]){box.classList.add(size,'mb-0');box.classList.remove('mb-3');}
+          const controls=create('div','col-md-2 d-flex gap-2');const apply=create('button','btn btn-primary','筛选');apply.type='submit';
+          const reset=create('a','btn btn-outline-secondary','重置');const resetQuery=new URLSearchParams(query);for(const key of ['q','kind','status','asset','offset'])resetQuery.delete(key);reset.href=workspaceHref('assets',resetQuery);
+          controls.append(apply,reset);filtersForm.append(searchBox,kindBox,stateBox,controls);grid.append(filtersForm);
+          filtersForm.addEventListener('submit',event=>{
+            event.preventDefault();const params=new URLSearchParams(location.search);params.delete('asset');params.delete('offset');
+            for(const [key,value] of [['q',searchInput.value.trim()],['kind',kindInput.value],['status',stateInput.value]]){if(value)params.set(key,value);else params.delete(key);}
+            location.href=workspaceHref('assets',params);
+          });
         }
-        grid.append(links);
-        const filtersForm=create('form','row g-3 align-items-end mb-4');filtersForm.setAttribute('aria-label','物品筛选');
-        const [searchBox,searchInput]=field('搜索物品','search');searchInput.required=false;searchInput.value=search;searchInput.placeholder='名称或资产编号';
-        if (sharedCatalog) searchInput.maxLength=150;
-        const [kindBox,kindInput]=field('消耗属性','kind',[['非消耗品','非消耗品'],['消耗品','消耗品']]);kindInput.required=false;kindInput.options[0].text='全部类型';kindInput.value=kindFilter;
-        const [stateBox,stateInput]=field('状态','direction',stateChoices);stateInput.required=false;stateInput.options[0].text='全部状态';stateInput.value=stateFilter;
-        for(const [box,size] of [[searchBox,'col-md-4'],[kindBox,'col-md-3'],[stateBox,'col-md-3']]){box.classList.add(size,'mb-0');box.classList.remove('mb-3');}
-        const controls=create('div','col-md-2 d-flex gap-2');const apply=create('button','btn btn-primary','筛选');apply.type='submit';
-        const reset=create('a','btn btn-outline-secondary','重置');const resetQuery=new URLSearchParams(query);for(const key of ['q','kind','status','asset','offset'])resetQuery.delete(key);reset.href=workspaceHref('assets',resetQuery);
-        controls.append(apply,reset);filtersForm.append(searchBox,kindBox,stateBox,controls);grid.append(filtersForm);
-        filtersForm.addEventListener('submit',event=>{
-          event.preventDefault();const params=new URLSearchParams(location.search);params.delete('asset');params.delete('offset');
-          for(const [key,value] of [['q',searchInput.value.trim()],['kind',kindInput.value],['status',stateInput.value]]){if(value)params.set(key,value);else params.delete(key);}
-          location.href=workspaceHref('assets',params);
-        });
+        catalogContent=create('div');
+        grid.append(catalogContent);
+        recordList.replaceChildren(grid);
       }
-      if (!visible.length) grid.append(create('div','empty',search || kindFilter || stateFilter?'没有符合条件的物品':'暂无物品'));
+      catalogContent.replaceChildren();
+      if (inventoryError) catalogContent.append(create('p','alert alert-warning','库存刷新失败，当前显示的是缓存。'));
+      if (!visible.length) catalogContent.append(create('div','empty',search || kindFilter || stateFilter?'没有符合条件的物品':'暂无物品'));
       const responsive=create('div','table-responsive');
       const table=create('table','table table-vcenter');
       const head=create('thead'),titles=create('tr');
@@ -736,15 +1120,15 @@
         const status=item.status==='已出售' ? (['leader','inventory'].includes(role)?'已出售':'不可用') : simplified ? (available?'可用':'不可用') : item.status;
         nameCell.append(link);line.append(nameCell,create('td','text-secondary font-monospace',item.id),create('td','',item.kind),create('td','',item.club));
         if(showLocation)line.append(create('td','text-secondary',item.club===club?item.location:'—'));
-        const state=create('td');state.append(create('span','badge '+(available?'bg-green-lt':item.status==='已出售'?'bg-secondary-lt':'bg-red-lt'),status));
+        const state=create('td'),statusActions=create('span','d-inline-flex align-items-center');state.append(statusActions);statusActions.append(create('span','badge '+(available?'bg-green-lt':item.status==='已出售'?'bg-secondary-lt':'bg-red-lt'),status));
         if(selected && available) {
           const acting=create('a','btn btn-sm btn-outline-primary ms-2',item.kind==='消耗品'?'新建领用':'新建借用');
-          acting.href=workspaceHref('requests',{create:item.kind==='消耗品'?'issue':'borrow',asset:item.id});
-          state.append(acting);
+          acting.href=workspaceHref('requests',{create:item.kind==='消耗品'?'issue':'borrow',asset:item.id,catalog:cross?'cross':'own'});
+          statusActions.append(acting);
         }
         line.append(state);rows.append(line);
       }
-      if(visible.length){table.append(rows);responsive.append(table);grid.append(responsive);}
+      if(visible.length){table.append(rows);responsive.append(table);catalogContent.append(responsive);}
       if (sharedCatalog && !selected) {
         const pageSize=25;
         const offset=Math.max(0,Math.min(1000000,Number.parseInt(query.get('offset'),10) || 0));
@@ -775,13 +1159,20 @@
             });
             pager.append(jumpForm);
           }
-          grid.append(pager);
+          catalogContent.append(pager);
         }
       }
-      recordList.append(grid);
       return;
     }
+    if (!documentsLoaded && !cachedRecords) return;
     const mine=records.filter(r=>categories[page.dataset.page]?.includes(r.type) && canViewRecord(r));
+    if (purchasePage) {
+      purchaseList ??= createPurchaseList();
+      if (!purchaseList.root.isConnected) recordList.replaceChildren(purchaseList.root);
+      purchaseList.render(mine,purchaseType);
+      return;
+    }
+    recordList.replaceChildren();
     if(page.dataset.page==='dashboard'){renderDashboard();return;}
     if (page.dataset.page === 'funds') {
       const sum=direction=>mine.filter(r=>r.rows.some(([k,v])=>k==='方向' && v===direction))
@@ -799,39 +1190,18 @@
         ['借领单',mine.filter(r=>r.document==='execution')]]
       : page.dataset.page==='asset-service'
         ? [['报损记录',mine.filter(r=>r.type==='damage')],['维修工单',mine.filter(r=>r.type==='repair')],['出售记录',mine.filter(r=>r.type==='sale')]]
-        : page.dataset.page==='purchase'
-          ? [['采购申请单',mine.filter(r=>r.type==='purchase-request')],['采购单',mine.filter(r=>r.type==='purchase')],['入库单',mine.filter(r=>r.type==='receipt')]]
         : [[page.dataset.page==='reimbursement'?'报销单':page.dataset.page==='funds'?'经费流水':'单据',mine]];
     for (const [heading,items] of groups) {
-     if (!items.length) continue;
-     const group=create('div','card mb-4');
-     const head=create('div','card-header');head.append(create('h2','card-title',heading));group.append(head);
-     const responsive=create('div','table-responsive');
-     const list=create('table','table table-vcenter card-table');
-     const columns=create('thead'),titles=create('tr');
-     for(const label of ['单据编号','提交人','创建时间','状态'])titles.append(create('th','',label));
-     columns.append(titles);list.append(columns);const rows=create('tbody');
-     for (const record of items.toReversed()) {
-      const line=create('tr'),documentCell=create('td');
-      const b = action(record.id,'btn btn-link p-0 text-start fw-medium');
-      b.setAttribute('aria-label',record.id+' · '+labelFor(record)+' · '+record.actor);
-      documentCell.append(b);
-      if (record.type==='borrow' && record.status?.startsWith('已归还')) {
-        const returned=record.returnedAtIso || record.returnedAt;
-        documentCell.append(create('span','d-block text-secondary','实际归还时间：'+(returned ? displayTime(returned) : '未记录')));
-      }
-      b.addEventListener('click',() => showRecord(record));
-      const state=recordStatus(record);
-      const stateCell=create('td');
-      const color=statusColor(state);
-      stateCell.append(create('span','badge bg-'+color+'-lt',state));
-      line.append(documentCell,create('td','',record.actor),create('td','text-secondary',displayTime(record.date)),stateCell);rows.append(line);
-     }
-     list.append(rows);responsive.append(list);group.append(responsive);recordList.append(group);
+      if (!items.length) continue;
+      const group=create('div','card mb-4');
+      const head=create('div','card-header');
+      head.append(create('h2','card-title',heading));
+      group.append(head,recordTable(items.toReversed()));
+      recordList.append(group);
     }
   }
   function showUpdatedRecord(record) {
-    renderRecords();renderToolbar();
+    renderRecords(record?.type);renderToolbar();
     if (record) showRecord(records.find(current=>current.id===record.id) || record);
   }
   async function changeRecord(record, allowed, change) {
@@ -858,7 +1228,7 @@
     title.append(create('h2','h1 mb-2',review?'核对单据信息':labelFor(record)));
     if (!review) title.append(create('p','text-secondary font-monospace mb-0',record.id));
     const stateCol=create('div','col-sm-4 text-sm-end'),stateLine=create('p','mb-0');
-    const state=review?'待确认':recordStatus(record);
+    const state=review?'待确认':purchaseRecordStatus(record);
     stateLine.append(create('span','badge bg-'+statusColor(state)+'-lt',state));stateCol.append(stateLine);heading.append(title,stateCol);body.append(heading);
     const metadata=create('div','row g-4 mb-4 pb-4 border-bottom');
     const metadataFields=[['所属社团',record.club],['提交人',record.actor],['单据类型',labelFor(record)]];
@@ -971,11 +1341,8 @@
       const next=[];
       if (record.document==='application' && role==='leader' && lender===club && status==='待审批') next.push(['通过','已通过'],['驳回','已驳回']);
       if (record.document==='execution' && role==='inventory' && lender===club && status==='待发放') next.push(['确认发放',record.type==='issue'?'已领用':'已发放']);
-      if (record.document==='execution' && record.type==='borrow' && ownsRecord(record) && ['已发放','已报损待确认'].includes(status) && !record.returnedAtIso) {
-        next.push(record.direct?['直接归还','已归还']:['申请归还','待归还验收']);
-
-      }
-      if (record.document==='execution' && !record.direct && record.type==='borrow' && role==='inventory' && lender===club &&
+      if (canReportReturn(record)) next.push(['申请归还','待归还验收']);
+      if (record.document==='execution' && record.type==='borrow' && role==='inventory' && lender===club &&
           status==='待归还验收') {
         next.push(['验收归还','inspect-return']);
       }
@@ -992,11 +1359,26 @@
           };
           const itemName=inventory().find(i=>i.id===assetOf(record))?.name || rowValue(record,'物品名称');
           const details=[['关联单号',record.id],['资产编号',assetOf(record)],['物品名称',itemName]];
-          if (record.document==='application' && value==='已通过' &&
-              !await confirmDetails('确认生成借领单',[
-                ...details,['提交人',record.actor],['用途',rowValue(record,'用途')],
-                ...(record.type==='borrow'?[['计划归还时间',displayTime(rowValue(record,'计划归还时间'))]]:[])
-              ])) return;
+          if (record.document==='application' && value==='已通过') {
+            const result=await confirmDetails('确认生成借领单',[
+              ...details,['提交人',record.actor],['用途',rowValue(record,'用途')],
+              ...(record.type==='borrow'?[['计划归还时间',displayTime(rowValue(record,'计划归还时间'))]]:[])
+            ],{submit:()=>withLatestRecords(async()=>{
+              const current=records.find(r=>r.id===record.id);
+              if (!current || recordStatus(current)!==status) return false;
+              // The commit checks the asset and saves both documents in one transaction.
+              current.status='已通过';
+              if (!records.some(r=>r.applicationId===current.id)) records.push(makeOrder(current));
+              await save();
+              return true;
+            })});
+            if (!result || !card.isConnected) return;
+            const current=records.find(r=>r.id===record.id);
+            showUpdatedRecord(current);
+            if (!current) displayCard();
+            if (!result.submission) notify('单据状态已更新，本次操作未执行。');
+            return;
+          }
           let returnReport,returnInspection;
           if(value==='待归还验收') {
             returnReport=await confirmDetails('申报归还状态',details,{conditionLabel:'物品状态',conditionValue:'intact',reasonLabel:'归还说明（可选）'});if(!returnReport)return;
@@ -1011,20 +1393,12 @@
             if(!result)return;rejectionReason=result.reason;
           }
           const kind=value==='丢失'?'丢失':value==='已归还 · 损坏'?'损坏':null;
-          let reason;
-          if(kind&&returnInspection)reason=returnInspection.reason||record.returnNotes||('归还验收确认：'+kind);
-          if (kind&&!returnInspection) {
-            const report=await confirmDetails('确认报损信息',[...details,['问题类型',kind]],{
-              reasonLabel:'损坏或丢失说明',reasonRequired:true
-            });
-            if (!report) return;
-            reason=report.reason;
-          }
+          const reason=kind?(returnInspection.reason||record.returnNotes||('归还验收确认：'+kind)):null;
           try {
             await withLatestRecords(async()=>{
               // A document opened directly has not loaded the form's inventory yet.
-              // Reload inside the shared lock before approving or handing over stock.
-              if (databaseInventory && ['已通过','已发放','已领用'].includes(value)) {
+              // Reload inside the shared lock before handing over stock.
+              if (databaseInventory && ['已发放','已领用'].includes(value)) {
                 try { await loadFormStock(); }
                 catch (error) {
                   feedback('无法读取最新库存，本次操作未执行。'+error.message);return;
@@ -1037,7 +1411,7 @@
                 return;
               }
               record=current;
-              if (['已发放','已领用'].includes(value) && !assetOptions(record.type,club,false,record).some(i=>i.id===assetOf(record))) {
+              if (['已发放','已领用'].includes(value) && !assetOptions(record.type,record).some(i=>i.id===assetOf(record))) {
                 const item=inventory().find(i=>i.id===assetOf(record));
                 const occupied=records.filter(r=>isLoan(r) && r.document==='execution' &&
                   assetOf(r)===assetOf(record) && ['已发放','待归还验收','已领用'].includes(r.status));
@@ -1048,20 +1422,13 @@
                   (reports.length?'关联报损记录：'+reports.map(r=>r.id).join('、')+'。':'')+
                   '请先处理相关记录，再确认发放。');return;
               }
-              if(record.document==='application' && value==='已通过' && !assetOptions(record.type,club,false,record).some(item=>item.id===assetOf(record))) {
-                feedback('该物品已被其他单据占用，不能批准本申请。');return;
-              }
               if(returnReport){record.reportedReturnCondition=returnReport.condition;record.returnNotes=returnReport.reason||'';record.rows.push(['归还申报状态',({intact:'完好',damaged:'损坏',lost:'丢失'})[returnReport.condition]]);if(record.returnNotes)record.rows.push(['归还说明',record.returnNotes]);}
               if(returnInspection){record.confirmedReturnCondition=returnInspection.condition;record.returnInspectionNotes=returnInspection.reason||'';record.rows.push(['验收确认状态',({intact:'完好',damaged:'损坏',lost:'丢失'})[returnInspection.condition]],['申报是否一致',record.reportedReturnCondition===returnInspection.condition?'一致':'已更正']);}
               if (kind) record.damageId=recordDamage(record,kind,reason);
-              if (value.startsWith('已归还')) {
-                record.returnedAtIso=new Date().toISOString();
-                if (!record.direct) record.inspector=actor;
-              }
+              if (returnInspection) record.inspector=actor;
+              if (value.startsWith('已归还')) record.returnedAtIso=new Date().toISOString();
               if(value==='已驳回')record.rejectionReason=rejectionReason;
               record.status=value;
-              if (record.document==='application' && value==='已通过' &&
-                  !records.some(r=>r.applicationId===record.id)) records.push(makeOrder(record));
               await save();showUpdatedRecord(record);
             });
           } catch(error) {
@@ -1086,10 +1453,8 @@
         }
         const writeOff=action('损坏不可维修','btn btn-outline-danger me-2 d-print-none');
         writeOff.addEventListener('click',async()=>{
-          const hasOpenLoan=current=>records.some(r=>isLoan(r) && assetOf(r)===assetOf(current) &&
-            ['已发放','待归还验收'].includes(r.status));
-          if (hasOpenLoan(record)) {
-            notify('这件物品还有未结借用，请先登记归还或丢失。');return;
+          if (hasOpenLoan(assetOf(record))) {
+            notify('这件物品还有未结借用，请先完成归还验收。');return;
           }
           const result=await confirmDetails('损坏不可维修',[['关联单号',record.id]],{
             reasonLabel:'确认原因',reasonRequired:true
@@ -1098,7 +1463,7 @@
           const {reason}=result;
           await changeRecord(record,current=>current.type==='damage' && current.club===club &&
             ['待处理','已报损待确认'].includes(recordStatus(current)) &&
-            !hasOpenLoan(current),current=>{
+            !hasOpenLoan(assetOf(current)),current=>{
             const now=new Date().toISOString();
             current.status='已损坏';current.resolvedAt=now;
             current.rows.push(['确认原因',reason],['确认人',actor],['确认时间',displayTime(now)]);
@@ -1181,22 +1546,29 @@
           await changeRecord(record,current=>current.type==='reimburse' && current.club===club && recordStatus(current)==='待审核',current=>{current.status='已驳回';current.rejectionReason=result.reason;current.rows=current.rows.filter(([key])=>key!=='驳回理由');current.rows.push(['驳回理由',result.reason]);});
         });body.append(reject);
       }
-      if (canReview(record) && !validReimbursement(record)) {
-        body.append(create('p','text-danger','报销金额超过采购单总额，或无法核对采购单，不能审核或付款。'));
+      const canAdvance=validReimbursement(record)&&record.invoiceReady===true;
+      if (canReview(record) && !canAdvance) {
+        body.append(create('p','text-danger',validReimbursement(record)
+          ?'本次报销的发票或附件不齐，或发票合计与申请金额不符。'
+          :'报销金额无效，或无法核对采购单。'));
       }
-      if (canReview(record) && validReimbursement(record)) {
+      if (canReview(record) && canAdvance) {
         const awaiting = record.status === '待付款';
         const advance=action(awaiting?'确认实际付款并记账':'审核通过','btn btn-outline-primary me-2 d-print-none');
         advance.addEventListener('click',async()=>{
-          if (awaiting && !await confirmDetails('确认实际付款并记账',[
-            ['报销来源',record.id],['收支类别','采购报销'],['实际收付金额','¥'+Number(rowValue(record,'申请金额')).toFixed(2)]
-          ])) return;
-          await changeRecord(record,current=>canReview(current) && validReimbursement(current) &&
-            recordStatus(current)===(awaiting?'待付款':'待审核'),current=>{
-            current.status=awaiting?'已付款':'待付款';
-            if (awaiting) records.push({id:'FT-'+current.id,actor,actorId,club,type:'fund',date:new Date().toLocaleString('zh-CN'),
-              rows:[['方向','支出'],['收支类别','采购报销'],['实际收付金额',rowValue(current,'申请金额')],['报销来源',current.id]]});
-          });
+          if(advance.disabled)return;
+          advance.disabled=true;
+          try {
+            if (awaiting && !await confirmDetails('确认实际付款并记账',[
+              ['报销来源',record.id],['收支类别','采购报销'],['实际收付金额','¥'+Number(rowValue(record,'申请金额')).toFixed(2)]
+            ])) return;
+            await changeRecord(record,current=>canReview(current) && validReimbursement(current) &&
+              current.invoiceReady===true && recordStatus(current)===(awaiting?'待付款':'待审核'),current=>{
+              current.status=awaiting?'已付款':'待付款';
+              if (awaiting) records.push({id:'FT-'+current.id,actor,actorId,club,type:'fund',date:new Date().toLocaleString('zh-CN'),
+                rows:[['方向','支出'],['收支类别','采购报销'],['实际收付金额',rowValue(current,'申请金额')],['报销来源',current.id]]});
+            });
+          } finally { advance.disabled=false; }
         });
         body.append(advance);
       }
@@ -1253,7 +1625,7 @@
     footer.append(buttons);card.append(body,footer);displayCard(card);
   }
   const freeTextFields=new Set(['用途','拟采购内容','入库位置','故障描述','处理说明','损坏或丢失说明','维修结果','摘要','买方备注','确认原因','验收补充说明','审批意见','审核意见','归还说明','验收说明','驳回理由','撤回原因','发票附件']);
-  function confirmDetails(heading,details,{button='确认提交',withdraw=false,reasonLabel,reasonRequired=false,conditionLabel,conditionValue='intact'}={}) {
+  function confirmDetails(heading,details,{button='确认提交',withdraw=false,reasonLabel,reasonRequired=false,conditionLabel,conditionValue='intact',submit}={}) {
     const card=recordPanel.querySelector('#printable-record');
     if (!card) return Promise.resolve(null);
     dismissActionReview?.();
@@ -1305,14 +1677,29 @@
         if (current) showRecord(current);
         else previousFocus?.focus();
       });
-      review.addEventListener('submit',event=>{
+      review.addEventListener('submit',async event=>{
         event.preventDefault();
+        if (confirm.disabled) return;
         const value=reason?.value.trim();
         if (reasonRequired && !value) {
           message.textContent='请填写：'+reasonLabel;
           message.hidden=false;reason.focus();return;
         }
-        finish({reason:value,condition:conditionInput?.value});
+        const result={reason:value,condition:conditionInput?.value};
+        if (!submit) { finish(result);return; }
+        cancel.disabled=confirm.disabled=true;
+        confirm.textContent='正在提交…';
+        message.hidden=true;
+        try {
+          result.submission=await submit();
+          if (review.isConnected) finish(result);
+        } catch(error) {
+          message.textContent=error.message || '审批提交失败，请重试。';
+          message.hidden=false;
+          confirm.textContent=button;
+          cancel.disabled=confirm.disabled=false;
+          if (review.isConnected) message.scrollIntoView({block:'nearest'});
+        }
       });
     });
   }
@@ -1362,7 +1749,7 @@
     });displayCard(editor);
   }
 
-  function openBatchReceipt() {
+  function openBatchReceipt({selection,storageLocation=''}={}) {
     const editor=create('article','card card-lg mb-4');editor.id='club-record-form';
     const header=create('div','card-header');header.append(create('h2','card-title','新建入库'));editor.append(header);
     const form=create('form'),body=create('div','card-body p-4');form.append(body);editor.append(form);
@@ -1372,15 +1759,17 @@
     const refresh=()=>{const n=checks.filter(c=>c.input.checked).length;all.checked=checks.length>0&&n===checks.length;all.indeterminate=n>0&&n<checks.length;};
     for(const order of choices){
       const section=create('section','border rounded p-3 mb-3');section.append(create('h3','h4 mb-3',order.id+' · '+order.actor));
-      order.lines.forEach((line,index)=>{const remaining=Math.max(0,line.units-receivedUnits(order.id,index));if(!remaining)return;
+      order.lines.forEach((line,index)=>{const remaining=remainingReceiptUnits(order,index);if(!remaining)return;
         const label=create('label','form-check border rounded p-3 ps-5 mb-2'),input=create('input','form-check-input');input.type='checkbox';input.value=order.id+':'+index;
         const content=create('span','form-check-label d-block');content.append(create('strong','d-block',line.name),create('span','text-secondary small',line.kind+' · × '+remaining));
         label.append(input,content);section.append(label);checks.push({input,order,lineIndex:index,remaining});input.addEventListener('change',refresh);
       });body.append(section);
     }
     all.addEventListener('change',()=>{for(const c of checks)c.input.checked=all.checked;refresh();});
-    const requested=new URLSearchParams(location.search).get('order');for(const c of checks)c.input.checked=c.order.id===requested;refresh();
-    const [locationBox,locationInput]=field('入库位置');locationInput.maxLength=150;body.append(locationBox);
+    const requested=pageParams.get('order');
+    for(const c of checks) c.input.checked=selection ? selection.has(c.input.value) : c.order.id===requested;
+    refresh();
+    const [locationBox,locationInput]=field('入库位置');locationInput.maxLength=150;locationInput.value=storageLocation;body.append(locationBox);
     const message=create('p','text-danger mt-3');message.setAttribute('role','alert');body.append(message);
     const footer=create('div','card-footer btn-list justify-content-end'),cancel=action('取消','btn btn-outline-secondary'),submit=action('核对入库单','btn btn-primary');submit.type='submit';submit.disabled=!choices.length;
     cancel.addEventListener('click',()=>displayCard());footer.append(cancel,submit);form.append(footer);
@@ -1391,44 +1780,124 @@
       if(!locationInput.value.trim()){message.textContent='请填写入库位置。';locationInput.focus();return;}
       const location=locationInput.value.trim();
       function prepare(){
-        const ids=new Set([...inventory().map(i=>i.id),...records.flatMap(r=>(r.stock||[]).map(i=>i.id))]);let sequence=1,stamp=Date.now();
+        const availableOrders=new Map(orders('receipt').map(order=>[order.id,order]));
         return selected.map(orderId=>{
-          const order=orders('receipt').find(r=>r.id===orderId);if(!order)throw Error('采购单 '+orderId+' 已入库或已更新，请重新选择。');
-          const chosen=selectedChecks.filter(c=>c.order.id===orderId),selectedLineIndexes=chosen.map(c=>c.lineIndex);const receiptLines=[],stock=[],rows=[['采购单号',orderId],['入库位置',location]];let units=0;
-          order.lines.forEach((line,index)=>{if(!selectedLineIndexes.includes(index))return;const count=Math.max(0,line.units-receivedUnits(orderId,index));if(!count||count!==chosen.find(c=>c.lineIndex===index).remaining)throw Error('所选明细已更新，请返回重新选择。');units+=count;receiptLines.push({lineIndex:index,units:count});rows.push(['入库明细 '+(index+1),line.name+' × '+count]);
-            for(let i=0;i<count;i++){let id;do{id=clubId+assetSuffix(sequence++);}while(ids.has(id));ids.add(id);stock.push({id,club,name:line.name,kind:line.kind,location,lineIndex:index});}
-          });
-          let id;do{id='IN-'+(stamp++).toString(36).toUpperCase();}while(records.some(r=>r.id===id));
-          return{id,type:'receipt',actor,actorId,club,order:orderId,fullOrder:true,selectedLineIndexes,receiptLines,lines:receiptLines,units,stock,rows,status:'已登记',date:new Date().toLocaleString('zh-CN')};
+          const order=availableOrders.get(orderId);
+          if(!order)throw Error('所选明细已更新，请返回重新选择。');
+          const chosen=selectedChecks.filter(c=>c.order.id===orderId);
+          const rows=[['采购单号',orderId],['入库位置',location]];
+          const receiptLines=[];
+          for (const {lineIndex,remaining} of chosen) {
+            const line=order.lines[lineIndex];
+            if (!line || remainingReceiptUnits(order,lineIndex)!==remaining) throw Error('所选明细已更新，请返回重新选择。');
+            rows.push(['入库明细 '+(lineIndex+1),line.name+' × '+remaining]);
+            receiptLines.push({lineIndex,units:remaining});
+          }
+          const suffix=Array.from(crypto.getRandomValues(new Uint32Array(3)),part=>part.toString(36)).join('');
+          const id='IN-'+Date.now().toString(36).toUpperCase()+'-'+suffix.toUpperCase();
+          return {id,type:'receipt',order:orderId,fullOrder:true,selectedLineIndexes:chosen.map(c=>c.lineIndex),receiptLines,rows};
         });
       }
       const review=create('article','card card-lg mb-4');review.id='club-record-review';const reviewBody=create('div','card-body p-4');reviewBody.append(create('h2','h2','核对入库单'),create('p','text-secondary','将分别生成 '+selected.length+' 张入库单。'));
-      try{for(const draft of prepare()){const section=create('section','border rounded p-3 mb-3');section.append(create('h3','h3',draft.order));for(const [key,value]of draft.rows)section.append(create('p','mb-1',key+'：'+value));reviewBody.append(section);}}catch(error){message.textContent=error.message;return;}
+      let drafts;
+      try { drafts=prepare(); }
+      catch (error) { message.textContent=error.message;return; }
+      for (const draft of drafts) {
+        const section=create('section','border rounded p-3 mb-3');
+        section.append(create('h3','h3',draft.order));
+        for (const [key,value] of draft.rows) section.append(create('p','mb-1',key+'：'+value));
+        reviewBody.append(section);
+      }
       const errorBox=create('p','text-danger');errorBox.setAttribute('role','alert');reviewBody.append(errorBox);review.append(reviewBody);
-      const buttons=create('div','card-footer btn-list justify-content-end'),back=action('返回修改','btn btn-outline-secondary'),confirm=action('确认入库（'+selected.length+' 张）','btn btn-primary');buttons.append(back,confirm);review.append(buttons);
-      back.addEventListener('click',()=>displayCard(editor));confirm.addEventListener('click',async()=>{
-        if(confirm.disabled)return;confirm.disabled=true;back.disabled=true;errorBox.textContent='';
-        try{await withLatestRecords(async()=>{await loadFormStock();const drafts=prepare();records.push(...drafts);await save();renderRecords();renderToolbar();displayCard();notify('入库成功，已分别生成 '+drafts.length+' 张入库单。');feedback.classList.remove('alert-danger');feedback.classList.add('alert-success');});}
-        catch(error){errorBox.textContent=error.message;confirm.disabled=false;back.disabled=false;}
+      const confirmLabel='确认入库（'+selected.length+' 张）';
+      const buttons=create('div','card-footer btn-list justify-content-end'),back=action('返回修改','btn btn-outline-secondary'),confirm=action(confirmLabel,'btn btn-primary');buttons.append(back,confirm);review.append(buttons);
+      let retryPending=false,refreshBeforeEdit=false;
+      back.addEventListener('click',async()=>{
+        if (refreshBeforeEdit) {
+          confirm.disabled=back.disabled=true;
+          back.textContent='正在读取单据…';
+          try {
+            await reloadDocuments();
+            renderRecords('receipt');renderToolbar();
+          } catch {
+            errorBox.textContent='无法读取最新单据，请重试。';
+            return;
+          } finally {
+            back.textContent='返回修改';confirm.disabled=back.disabled=false;
+          }
+        }
+        if (review.isConnected) openBatchReceipt({
+          selection:new Set(selectedChecks.map(c=>c.input.value)),storageLocation:location
+        });
+      });
+      confirm.addEventListener('click',async()=>{
+        if (confirm.disabled) return;
+        if (workflowBusy) { errorBox.textContent='正在办理另一张单据，请稍后重试。';return; }
+        confirm.disabled=back.disabled=true;
+        confirm.textContent='正在提交…';
+        errorBox.textContent='';
+        const controller=new AbortController();
+        const timeout=setTimeout(()=>controller.abort(),receiptTimeout);
+        try {
+          await queueWorkflow(async()=>{
+            if (!review.isConnected) return;
+            const changes=drafts.map(document=>({document}));
+            let result;
+            try {
+              result=await businessRequest('commit',{changes},{signal:controller.signal,receiptSubmit:true});
+            } catch (error) {
+              // Older servers reject existing receipt references instead of returning the recorded receipt.
+              if (!retryPending || error.httpStatus!==409) throw error;
+              result=await businessRequest('list',undefined,{signal:controller.signal});
+              if (!receiptBatchExists(result,drafts)) throw error;
+            }
+            if (!receiptBatchExists(result,drafts)) throw Error('无法核实入库结果，请重试。');
+            applyReceiptResult(result);
+            renderRecords('receipt');renderToolbar();
+            if (!review.isConnected) return;
+            displayCard();
+            notify('入库成功，已分别生成 '+drafts.length+' 张入库单。');
+            feedback.classList.remove('alert-danger');feedback.classList.add('alert-success');
+          });
+        } catch (error) {
+          retryPending ||= controller.signal.aborted || !error.httpStatus || error.httpStatus>=500;
+          refreshBeforeEdit=error.httpStatus===409;
+          errorBox.textContent=controller.signal.aborted
+            ? '入库请求超时，请重试确认。重试会沿用原单号，避免重复入库。'
+            : error.message || '入库提交失败，请重试。';
+          if (review.isConnected) errorBox.scrollIntoView({block:'nearest'});
+        } finally {
+          clearTimeout(timeout);
+          confirm.textContent=confirmLabel;
+          confirm.disabled=back.disabled=false;
+        }
       });displayCard(review);
     });displayCard(editor);
   }
 
   async function open(type,linked=null,source=null) {
     if(type==='damage'&&!['leader','inventory'].includes(role))return;
-    if (databaseInventory && ['damage','repair','sale','receipt'].includes(type)) {
-      try { await loadFormStock(); }
-      catch (error) { notify(error.message || '无法读取数据库库存。'); return; }
+    if (databaseInventory && needsOwnStock.includes(type)) {
+      const cached=readWorkspaceCache().ownStock;
+      if (cached) {
+        formStock=cached;
+        void loadOwnStock().then(items=>{formStock=items;refreshSaleForm();},()=>{});
+      } else {
+        try { formStock=await loadOwnStock(); }
+        catch (error) { notify(error.message || '无法读取数据库库存。'); return; }
+      }
     }
     if (type==='repair' && (role!=='inventory' || !linked || !pendingReports().some(r=>r.id===linked.id))) return;
     if(type==='sale' && role!=='leader')return;
     const [,prefix,def] = fields[type];
     if(type==='receipt')return openBatchReceipt();
     if(type==='reimburse')return openInvoiceForm(source);
-    const direct=false;
+    const loanForm=loanFormTypes.includes(type);
+    let loanScope, startLoanStock, stopLoanStock;
     const formTitle=title[type];
     const editor=create('article','card card-lg mb-4');
     editor.id='club-record-form';
+    editor.classList.toggle('workspace-form-editor',loanForm || type==='purchase');
     const head=create('div','card-header px-4 py-3');
     head.append(create('h2','card-title h2 mb-0',formTitle));
     const form=create('form');
@@ -1447,7 +1916,7 @@
         kind==='request' ? [
           ...approvedRequests()
             .map(r=>[r.id,r.id+' · 已通过 · '+r.actor])
-        ] : kind==='stock' ? assetOptions(type,club,direct).map(i=>[i.id,i.club+' · '+i.name+' · '+i.id]) :
+        ] :
         kind==='sale-stock' ? saleOptions().map(i=>[i.id,i.name+' · '+i.id+' · '+i.kind]) :
         kind==='damage-stock' ? damageOptions().map(i=>[i.id,i.name+' · '+i.id]) :
         kind==='damage-kind' ? [['损坏','损坏'],['丢失','丢失']] :
@@ -1460,86 +1929,99 @@
       if(type==='purchase'){box.classList.add('col-md-6');box.classList.remove('mb-3');if(kind==='date')input.value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);}
       fieldContainer.append(box);return [key,kind,input];
     });
-    if(['borrow','issue'].includes(type)){
+    if(loanForm){
       const stockEntry=inputs.find(([,kind])=>kind==='stock');
-      if(stockEntry){
-        const stockSelect=stockEntry[2],stockBox=stockSelect.closest('label')||stockSelect.parentElement;
-        const word=type==='borrow'?'借用':'领用';
-        const block=create('div','row g-2 align-items-end mb-3');
-        const scopeWrap=create('div','col-md-6');
-        scopeWrap.append(create('div','form-label mb-1','选择范围'));
-        const scopeSelect=create('select','form-select');
-        scopeSelect.setAttribute('aria-label','选择范围');
-        scopeSelect.add(new Option('请选择本社团或跨社团',''));
-        scopeSelect.add(new Option('本社团'+word,'own'));
-        scopeSelect.add(new Option('跨社团'+word,'cross'));
-        scopeWrap.append(scopeSelect);
-        const filterWrap=create('div','col-md-6');
-        filterWrap.append(create('div','form-label mb-1','筛选物品'));
-        const filterRow=create('div','d-flex gap-2');
-        const searchInput=create('input','form-control');
-        searchInput.type='search';searchInput.placeholder='名称或资产编号';searchInput.setAttribute('aria-label','筛选物品');
-        const applyButton=create('button','btn btn-outline-primary','筛选');applyButton.type='button';
-        const resetButton=create('button','btn btn-outline-secondary','重置');resetButton.type='button';
-        filterRow.append(searchInput,applyButton,resetButton);
-        filterWrap.append(filterRow);
-        block.append(scopeWrap,filterWrap);
-        stockBox.before(block);
-        const note=create('p','small mt-2 mb-0 text-secondary');
-        stockBox.after(note);
-        const setNote=(text,tone='text-secondary')=>{note.className='small mt-2 mb-0 '+tone;note.textContent=text;};
-        const gate=()=>{stockSelect.disabled=true;stockSelect.replaceChildren();stockSelect.add(new Option('请先选择范围并筛选物品',''));};
-        const fill=rows=>{
-          const ids=new Set(rows.map(row=>row.asset_id));
-          formStock=[...formStock.filter(item=>!ids.has(item.id)),...rows.map(row=>({
-            id:row.asset_id,club:row.club_name,name:row.item_name,
-            kind:row.consumption_type==='consumable'?'消耗品':'非消耗品',
-            status:row.consumption_type==='consumable'?'可领用':'可借',location:'—',
-          }))];
-          stockSelect.disabled=false;stockSelect.replaceChildren();
-          stockSelect.add(new Option(rows.length?'请选择物品':'没有匹配的可用物品',''));
-          for(const row of rows)stockSelect.add(new Option(row.club_name+' · '+row.item_name+' · '+row.asset_id,row.asset_id));
-        };
-        const request=async params=>{
-          const endpoint=new URL('../api/management.php',assetRoot);
-          endpoint.searchParams.set('action','inventory_options');
-          endpoint.searchParams.set('club',clubId);
-          endpoint.searchParams.set('kind',type);
-          for(const [key,value] of Object.entries(params))if(value!=='')endpoint.searchParams.set(key,value);
-          const response=await fetch(endpoint,{cache:'no-store'});
-          const data=await response.json();
-          if(!response.ok)throw Error(data.error||'查找失败，请重试。');
-          return data;
-        };
-        const runSearch=async()=>{
-          const scope=scopeSelect.value,keyword=searchInput.value.trim();
-          if(!scope){setNote('请先选择本社团'+word+'或跨社团'+word+'。','text-danger');return;}
-          if(!keyword){setNote('请输入物品名称或资产编号后再筛选。','text-danger');return;}
-          gate();setNote('正在查找…');
-          try{
-            const data=await request({scope:scope,q:keyword});
-            fill(data.rows||[]);
-            if(!data.rows.length)setNote('没有匹配的可用物品，请更换关键词。','text-danger');
-            else setNote(data.more?'匹配较多，请继续输入关键词缩小范围。':'已找到匹配物品。');
-          }catch(error){gate();setNote(error.message,'text-danger');}
-        };
-        scopeSelect.addEventListener('change',()=>{gate();setNote('条件已改变，请重新筛选。');});
-        applyButton.addEventListener('click',runSearch);
-        resetButton.addEventListener('click',()=>{searchInput.value='';gate();setNote('请先选择范围并输入物品名称或资产编号，再点击筛选。');});
-        searchInput.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();runSearch();}});
-        gate();setNote('请先选择范围并输入物品名称或资产编号，再点击筛选。');
-        const wanted=new URLSearchParams(location.search).get('asset');
-        if(wanted){
-          request({asset:wanted}).then(data=>{
-            const row=(data.rows||[])[0];
-            if(!row){setNote('这件物品当前不可'+word+'，请重新筛选。','text-danger');return;}
-            scopeSelect.value=row.club_name===club?'own':'cross';
-            searchInput.value=row.asset_id;
-            fill([row]);stockSelect.value=row.asset_id;
-            setNote('已选中这件物品。');
-          }).catch(error=>setNote(error.message,'text-danger'));
+      const stockSelect=stockEntry[2],stockBox=stockSelect.closest('label')||stockSelect.parentElement;
+      let request;
+      const wanted=source ? assetOf(source) : pageParams.get('asset');
+      const word=type==='borrow'?'借用':'领用';
+      const block=create('div','row g-2 align-items-end mb-3');
+      const scopeWrap=create('div','col-md-6');
+      scopeWrap.append(create('div','form-label mb-1','选择范围'));
+      const scopeSelect=create('select','form-select');
+      scopeSelect.setAttribute('aria-label','选择范围');
+      scopeSelect.required=true;
+      scopeSelect.add(new Option('请选择本社团或跨社团',''));
+      scopeSelect.add(new Option('本社团'+word,'own'));
+      scopeSelect.add(new Option('跨社团'+word,'cross'));
+      scopeWrap.append(scopeSelect);
+      const filterWrap=create('div','col-md-6');
+      filterWrap.append(create('div','form-label mb-1','筛选物品'));
+      const filterRow=create('div','d-flex gap-2');
+      const searchInput=create('input','form-control');
+      searchInput.type='search';searchInput.placeholder='名称或资产编号';searchInput.setAttribute('aria-label','筛选物品');
+      const applyButton=create('button','btn btn-outline-primary','筛选');applyButton.type='button';
+      const resetButton=create('button','btn btn-outline-secondary','重置');resetButton.type='button';
+      filterRow.append(searchInput,applyButton,resetButton);
+      filterWrap.append(filterRow);
+      block.append(scopeWrap,filterWrap);
+      stockBox.before(block);
+      const instructions='请先选择范围并输入物品名称或资产编号，再点击筛选。';
+      const note=create('p','text-secondary small mb-2');
+      note.setAttribute('role','status');
+      stockBox.after(note);
+      const setNote=(message,isError=false)=>{
+        note.classList.toggle('text-danger',isError);
+        note.classList.toggle('text-secondary',!isError);
+        note.textContent=message;
+      };
+      const clearOptions=()=>{
+        stockSelect.disabled=true;
+        stockSelect.replaceChildren(new Option('请先选择范围并筛选物品',''));
+      };
+      const search=async filters=>{
+        request?.abort();
+        clearOptions();
+        setNote('正在查找…');
+        const pending=new AbortController();
+        request=pending;
+        try {
+          const result=await fetchLoanOptions(type,filters,pending.signal);
+          if (pending.signal.aborted || !editor.isConnected) return;
+          const items=stockItems(result);
+          const preset=filters.asset && items[0];
+          if (!items.length) {
+            setNote(filters.asset?'这件物品当前不可'+word+'，请重新筛选。':'没有匹配的可用物品，请更换关键词。',true);
+            return;
+          }
+          if (preset) {
+            loanScope=preset.id.startsWith(clubId)?'own':'cross';
+            scopeSelect.value=loanScope;
+            searchInput.value=preset.id;
+          }
+          stockSelect.replaceChildren(new Option('请选择物品',''));
+          for (const item of items) stockSelect.add(new Option(item.club+' · '+item.name+' · '+item.id,item.id));
+          stockSelect.disabled=false;
+          if (preset) stockSelect.value=preset.id;
+          setNote(preset?'已选中这件物品。':result.more?'匹配较多，请继续输入关键词缩小范围。':'已找到匹配物品。');
+        } catch (error) {
+          if (!pending.signal.aborted) setNote(error.message,true);
         }
-      }
+      };
+      const applySearch=()=>{
+        const keyword=searchInput.value.trim().normalize('NFKC');
+        if (!loanScope) { setNote('请先选择本社团'+word+'或跨社团'+word+'。',true);return; }
+        if (!keyword) { setNote('请输入物品名称或资产编号后再筛选。',true);return; }
+        void search({scope:loanScope,q:keyword});
+      };
+      scopeSelect.addEventListener('change',()=>{
+        request?.abort();
+        loanScope=scopeSelect.value;
+        clearOptions();
+        setNote('条件已改变，请重新筛选。');
+      });
+      applyButton.addEventListener('click',applySearch);
+      resetButton.addEventListener('click',()=>{
+        request?.abort();
+        searchInput.value='';
+        clearOptions();
+        setNote(instructions);
+      });
+      searchInput.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();applySearch();}});
+      clearOptions();
+      setNote(instructions);
+      if (wanted) startLoanStock=()=>void search({asset:wanted});
+      stopLoanStock=()=>request?.abort();
     }
     if(['borrow','issue'].includes(type)&&['leader','inventory'].includes(role))formContent.append(create('p','text-secondary small','本社物资免审批；跨社团物资由所属社团社长审批后发放。'));
     if (type==='reimburse') {
@@ -1556,6 +2038,9 @@
       });
     }
     const items = [];
+    if(type==='fund'){
+      formContent.append(create('p','text-secondary small','采购报销请在对应报销单确认付款。'));
+    }
     if (type === 'purchase') {
       const lineHeader=create('div','d-flex align-items-center justify-content-between gap-3 mb-3');
       lineHeader.append(create('h3','h3 mb-0','采购明细列表'));
@@ -1581,6 +2066,7 @@
           row.querySelector('[data-line-subtotal]').textContent='¥'+(value/100).toFixed(2);
           row.querySelector('[data-remove-line]').disabled=items.length===1;
         });
+        add.disabled=items.length>=100;
         countValue.textContent=String(items.length);totalValue.textContent='¥'+(sum/100).toFixed(2);
       };
       const addLine = () => {
@@ -1589,7 +2075,7 @@
           const [,input] = field(key,kind,kind==='kind'?[['非消耗品','非消耗品'],['消耗品','消耗品']]:[]);input.classList.remove('mt-1');return input;
         });
         name.placeholder='品目';name.style.minWidth='180px';kind.style.minWidth='165px';quantity.style.width='90px';price.style.width='125px';
-        quantity.value='1';price.value='0.00';kind.value='非消耗品';
+        quantity.max='9999';quantity.value='1';price.value='0.00';kind.value='非消耗品';
         for(const input of [name,kind,quantity,price]){const cell=create('td');cell.append(input);row.append(cell);input.addEventListener('input',refresh);input.addEventListener('change',refresh);}
         const subtotal=create('td','fw-medium text-nowrap');subtotal.dataset.lineSubtotal='';row.append(subtotal);
         const cell=create('td'),remove=action('','btn btn-ghost-danger btn-icon');remove.dataset.removeLine='';remove.setAttribute('aria-label','删除明细');
@@ -1607,6 +2093,7 @@
     const buttons=create('div','btn-list justify-content-end');
     const cancel=action('取消','btn btn-outline-secondary');
     cancel.addEventListener('click',()=>{
+      stopLoanStock?.();
       const previous=linked || source;
       const current=previous && records.find(r=>r.id===previous.id);
       if (current) showRecord(current);
@@ -1630,7 +2117,11 @@
       const imageNames=files.length?files.map(file=>file.name):(source?.imageNames || []);
       const order=values.get('采购单号');
       const requestId=values.get('已通过的本人采购申请');
+      let verifiedLoanStock=null;
       function prepareRecord(allocateStock=false) {
+        if(type==='fund'&&['采购支出','采购报销'].includes(values.get('收支类别')?.trim())){
+          throw Error('采购报销请在对应报销单确认付款。');
+        }
         const rows=Array.from(values,([key,value])=>[key,value]);
         let units=0, total=0, lineIndex=null;
         const lines=[];
@@ -1643,13 +2134,13 @@
           report=pendingReports().find(r=>r.id===damageId);
           if (!report) throw Error('请选择本社团待处理的损坏记录。');
           asset=assetOf(report);
-          if (records.some(r=>isLoan(r) && r.asset===asset && ['已发放','待归还验收'].includes(r.status))) {
-            throw Error('该物品尚未归还，请先办理归还。');
+          if (hasOpenLoan(asset)) {
+            throw Error('该物品尚未完成归还验收。');
           }
           if (linked) rows.unshift(['关联报损记录',damageId]);
           rows.unshift(['资产编号',asset]);
         }
-        const selectedAsset=(type==='sale'?saleOptions():type==='damage'?damageOptions():assetOptions(type,club,direct)).find(i=>i.id===asset);
+        const selectedAsset=(type==='sale'?saleOptions():type==='damage'?damageOptions():assetOptions(type,null,verifiedLoanStock)).find(i=>i.id===asset);
         if (type==='damage' && !selectedAsset) throw Error('该物品不可报损，或已有待处理报损记录。');
         if (type==='sale' && !selectedAsset) {
           refreshSaleForm();throw Error('该物品当前不可出售，请重新选择可用物品。');
@@ -1659,10 +2150,11 @@
         if (selectedAsset) rows.splice(1,0,['物品名称',selectedAsset.name]);
         if (type==='purchase') {
           if (role!=='leader' && !approvedRequests().some(r=>r.id===requestId)) throw Error('需要本人已获批且尚未登记的采购申请。');
+          if(!purchaseItems.length || purchaseItems.length>100)throw Error('采购单须有 1 至 100 条明细。');
           let totalCents=0;
           for (const [i,[name,quantity,price,kind]] of purchaseItems.entries()) {
             const count=Number(quantity),unitPrice=Number(price);
-            if(!name.trim() || !Number.isSafeInteger(count) || count<1 || !Number.isFinite(unitPrice) || unitPrice<0 || Math.abs(unitPrice*100-cents(unitPrice))>0.000001)throw Error('请检查采购明细的名称、数量和单价。');
+            if(!name.trim() || !Number.isSafeInteger(count) || count<1 || count>9999 || !Number.isFinite(unitPrice) || unitPrice<0 || Math.abs(unitPrice*100-cents(unitPrice))>0.000001)throw Error('请检查采购明细。每行数量须为 1 至 9999 的整数，单价须为非负金额。');
             units+=count;totalCents+=count*cents(unitPrice);
             lines.push({name:name.trim(),units:count,kind,unitPrice,lineTotal:count*cents(unitPrice)/100});
             rows.push(['采购明细 '+(i+1),name.trim()+' × '+quantity+' @ ¥'+unitPrice.toFixed(2)+' · '+kind]);
@@ -1697,6 +2189,9 @@
           draft.reporterClub=club;
           draft.status=values.get('问题类型')==='丢失'?'已丢失':'已报损待确认';
           draft.club=selectedAsset.club;
+          if (draft.status==='已丢失' && (hasOpenLoan(asset) || ['已发放','待归还验收'].includes(selectedAsset.status))) {
+            throw Error('物品正在借用，请由借用人申报归还，再由物资负责人验收确认丢失。');
+          }
           const loan=records.find(r=>r.type==='borrow' && r.document==='execution' && assetOf(r)===asset &&
             ['已发放','待归还验收'].includes(r.status));
           if (loan) { draft.loanId=loan.id;rows.push(['关联借用单',loan.id]); }
@@ -1716,7 +2211,11 @@
         return {draft,report};
       }
       try {
-        await reloadDocuments();
+        const [stock]=await Promise.all([
+          loanForm && values.get('资产编号') ? fetchLoanOptions(type,{scope:loanScope,asset:values.get('资产编号')}) : null,
+          reloadDocuments(),
+        ]);
+        if (stock) verifiedLoanStock=stockItems(stock);
         const {draft}=prepareRecord();
         if (files.some(file=>!['image/png','image/jpeg','image/webp'].includes(file.type) || !file.size || file.size>1000000)) {
           throw Error('发票请上传 PNG、JPEG 或 WebP 图片，每张不超过 1 MB。');
@@ -1772,6 +2271,7 @@
       }
     }
     displayCard(editor);
+    startLoanStock?.();
   }
   function renderToolbar() {
     for (const link of document.querySelectorAll('[data-create-action]')) {
@@ -1783,31 +2283,74 @@
       link.tabIndex=disabled?-1:0;
     }
   }
+  let refreshingDatabaseView=false;
+  const startupCatalogScope=catalogPage && catalogFirstPage(pageParams);
+  const cachedCatalog=startupCatalogScope && cachedInventoryPage(startupCatalogScope);
+  if (cachedCatalog) setCatalog(cachedCatalog);
   renderRecords();
-  if(catalogPage || page.dataset.page==='dashboard')void loadDatabaseInventory();
   renderToolbar();
-  const requestedDocument=new URLSearchParams(location.search).get('document');
-  if(requestedDocument){const record=records.find(r=>r.id===requestedDocument && categories[page.dataset.page]?.includes(r.type) && canViewRecord(r));if(record)showRecord(record);}
-  const requestedAction=new URLSearchParams(location.search).get('create');
-  if (requestedAction && fields[requestedAction]) {
-    if (menuTypes().includes(requestedAction) &&
-        (requestedAction!=='reimburse' || availableReimbursementOrders().length)) {
-      open(requestedAction);
-    } else if (requestedAction==='reimburse') {
+  const requestedDocument=pageParams.get('document');
+  if(requestedDocument) {
+    void initialDocuments.then(()=>{
+      const record=records.find(r=>r.id===requestedDocument && categories[page.dataset.page]?.includes(r.type) && canViewRecord(r));
+      if (record) {
+        if (purchasePage) renderRecords(record.type);
+        showRecord(record);
+      }
+    },error=>notify(error.message));
+  }
+  function openInitialForm() {
+    if (menuTypes().includes(initialAction) &&
+        (initialAction!=='reimburse' || availableReimbursementOrders().length)) {
+      void open(initialAction);
+    } else if (initialAction==='reimburse') {
       recordList.append(create('div','alert alert-info','目前没有可提交报销的采购单。'));
     }
   }
+  if (catalogPage || initialLoanForm || cachedRecords) {
+    refreshingDatabaseView=true;
+    const updated=initialDocuments.then(()=>{
+      renderRecords();renderToolbar();refreshSaleForm();
+    },error=>{
+      if (!catalogPage) notify(error.message);
+    });
+    const tasks=[updated];
+    if (catalogPage || page.dataset.page==='dashboard') tasks.push(loadDatabaseInventory(initialDocuments));
+    void Promise.all(tasks).catch(error=>console.error('Workspace refresh:',error))
+      .finally(()=>{refreshingDatabaseView=false;});
+  } else if (page.dataset.page==='dashboard') {
+    void loadDatabaseInventory();
+  }
+  if (initialAction && fields[initialAction]) {
+    const missingPrerequisites=(initialAction==='receipt' && !orders('receipt').length) ||
+      (initialAction==='purchase' && role!=='leader' && !approvedRequests().length) ||
+      (initialAction==='reimburse' && !availableReimbursementOrders().length);
+    if (!documentsLoaded && missingPrerequisites) {
+      void initialDocuments.then(openInitialForm,()=>{});
+    } else {
+      openInitialForm();
+    }
+  }
+  if (['requests','dashboard'].includes(page.dataset.page)) setTimeout(()=>preloadInventory('own'),250);
+  if (page.dataset.page==='asset-service' && ['leader','inventory'].includes(role)) setTimeout(preloadOwnStock,250);
   async function refreshDatabaseView() {
-    if(workflowBusy || document.hidden || document.querySelector('#club-record-form,#club-record-review'))return;
-    const openedId=document.querySelector('#printable-record')?.dataset.recordId;
+    if(refreshingDatabaseView || workflowBusy || dismissActionReview || document.hidden || document.querySelector('#club-record-form,#club-record-review'))return;
+    refreshingDatabaseView=true;
+    const openedCard=recordPanel.querySelector('#printable-record');
     try {
+      const hadDocuments=documentsLoaded;
       const old=JSON.stringify(serverSnapshot);await reloadDocuments();
-      if(old!==JSON.stringify(serverSnapshot)) {
+      if(!hadDocuments || old!==JSON.stringify(serverSnapshot)) {
         renderRecords();renderToolbar();refreshSaleForm();
-        if(openedId && !dismissActionReview){const opened=records.find(record=>record.id===openedId);if(opened)showRecord(opened);}
+        if (openedCard?.isConnected && !dismissActionReview && !workflowBusy) {
+          const opened=records.find(record=>record.id===openedCard.dataset.recordId);
+          if (opened) showRecord(opened);
+        }
         if(catalogPage || page.dataset.page==='dashboard')await loadDatabaseInventory();
-      }else renderNotifications();
+      }else if(catalogPage && inventoryError) await loadDatabaseInventory();
+      else renderNotifications();
     }catch(error){console.error('Database refresh:',error);}
+    finally {refreshingDatabaseView=false;}
   }
   setInterval(()=>void refreshDatabaseView(),10000);
   window.addEventListener('focus',()=>void refreshDatabaseView());

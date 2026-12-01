@@ -61,7 +61,16 @@
   document.addEventListener('click',async event=>{
     const link=event.target.closest('[data-logout]');if(!link)return;
     event.preventDefault();link.setAttribute('aria-disabled','true');
-    try{await post('logout',{});location.replace(entry);}
+    try{
+      await post('logout',{});
+      try {
+        for (let index=sessionStorage.length-1;index>=0;index--) {
+          const key=sessionStorage.key(index);
+          if (key?.startsWith('club-workspace-preload-v1:')) sessionStorage.removeItem(key);
+        }
+      } catch {}
+      location.replace(entry);
+    }
     catch(error){link.removeAttribute('aria-disabled');window.alert(error.message);}
   });
   load().then(async data=>{
