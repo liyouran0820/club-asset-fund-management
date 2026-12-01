@@ -330,6 +330,124 @@ main[data-page] textarea.form-control:focus {
   border-color: var(--ws-ink);
 }
 
+/* 借领与实际采购登记的填写页 */
+main[data-page]:has(.workspace-form-editor) .page-header {
+  margin-bottom: 16px !important;
+}
+main[data-page]:has(.workspace-form-editor) .page-header .page-title {
+  font-size: 20px;
+  line-height: 1.35;
+  letter-spacing: 0;
+  color: var(--ws-muted);
+}
+main[data-page]:has(.workspace-form-editor) .page-header .page-title::after {
+  display: none;
+}
+main[data-page] .workspace-form-editor {
+  --form-title-bg: #153762;
+  --form-title-mark: #82b6ff;
+  --form-inset: 24px;
+  --form-surface: rgba(106, 151, 202, .16);
+  --form-rule: rgba(48, 84, 128, .36);
+  --field-surface: rgba(210, 229, 249, .34);
+  --field-rule: rgba(30, 64, 105, .68);
+  --field-ink: #172d47;
+  --field-label: #213d5a;
+  --field-focus: #2565b3;
+}
+[data-bs-theme="dark"] main[data-page] .workspace-form-editor {
+  --form-title-bg: #1a3d69;
+  --form-surface: rgba(39, 64, 96, .52);
+  --form-rule: rgba(126, 158, 197, .4);
+  --field-surface: rgba(11, 25, 44, .52);
+  --field-rule: #7188a4;
+  --field-ink: #f0f5fc;
+  --field-label: #c4d3e6;
+  --field-focus: #93c2ff;
+  color-scheme: dark;
+}
+main[data-page] .workspace-form-editor > .card-header {
+  min-height: 64px;
+  align-items: center;
+  padding: 12px var(--form-inset) !important;
+  margin-bottom: 24px;
+  border: 0;
+  border-inline-start: 4px solid var(--form-title-mark);
+  border-radius: 6px;
+  background: var(--form-title-bg);
+}
+main[data-page] .workspace-form-editor > .card-header .card-title {
+  font-size: clamp(1.375rem, 2.05vw, 1.75rem);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #f8fbff;
+}
+main[data-page] .workspace-form-editor > form {
+  --ws-muted: var(--field-label);
+  --tblr-border-color: var(--form-rule);
+  background: var(--form-surface);
+  border: 1px solid var(--form-rule);
+  border-radius: 8px;
+}
+main[data-page] .workspace-form-editor > form > .card-body {
+  padding: 24px var(--form-inset) !important;
+}
+main[data-page] .workspace-form-editor > form > .card-footer {
+  padding: 16px var(--form-inset);
+  border-top: 1px solid var(--form-rule);
+}
+main[data-page] .workspace-form-editor :is(.form-label, th) {
+  color: var(--field-label);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+main[data-page] .workspace-form-editor .table :is(th, td) {
+  padding-inline: 8px;
+}
+main[data-page] .workspace-form-editor .bg-surface-secondary {
+  background: var(--field-surface) !important;
+  border-color: var(--form-rule) !important;
+}
+main[data-page] .workspace-form-editor :is(.form-control, .form-select) {
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--field-ink);
+  background: var(--field-surface);
+  border: 1px solid var(--field-rule);
+  border-radius: 6px;
+}
+main[data-page] .workspace-form-editor .form-select {
+  appearance: auto;
+}
+main[data-page] .workspace-form-editor .form-control::placeholder {
+  color: var(--field-label);
+  opacity: 1;
+}
+main[data-page] .workspace-form-editor :is(.form-control, .form-select):focus {
+  background: var(--field-surface);
+  border-color: var(--field-focus);
+  outline: 2px solid var(--field-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 575.98px) {
+  main[data-page] .workspace-form-editor {
+    --form-inset: 16px;
+  }
+  main[data-page] .workspace-form-editor > .card-header {
+    min-height: 56px;
+    margin-bottom: 16px;
+  }
+}
+@media print {
+  main[data-page] .workspace-form-editor > form {
+    background: transparent;
+  }
+  main[data-page] .workspace-form-editor > .card-header .card-title {
+    color: #000;
+  }
+}
+
 main[data-page] .form-check-label {
   font-size: .9rem;
 }
