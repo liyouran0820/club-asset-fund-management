@@ -196,7 +196,8 @@ try {
                 $scope = management_text($_GET, 'scope');
                 $kind = management_text($_GET, 'kind');
                 $asset = strtoupper(management_text($_GET, 'asset'));
-                $search = substr(management_text($_GET, 'q'), 0, 190);
+                $search = management_text($_GET, 'q');
+                if (strlen($search) > 600) management_reply(['error'=>'搜索词过长。'], 422);
                 if (!in_array($kind, ['borrow','issue'], true)) {
                     management_reply(['error'=>'请先选择借领类型。'], 422);
                 }
@@ -206,11 +207,10 @@ try {
                     }
                 } elseif (!in_array($scope, ['own','cross'], true)) {
                     management_reply(['error'=>'请先选择本社团或跨社团。'], 422);
-                } elseif ($search === '') {
-                    management_reply(['error'=>'请输入物品名称或资产编号后再筛选。'], 422);
                 }
                 $limit = (int)management_text($_GET, 'limit');
-                management_reply(inventory_options((string)$clubId, $scope, $kind, $search, $asset, $limit > 0 ? min($limit, 200) : 60));
+                $offset = $asset === '' ? management_offset() : 0;
+                management_reply(inventory_options((string)$clubId, $scope, $kind, $search, $asset, $limit > 0 ? min($limit, 200) : 60, $offset));
             }
             if ($action === 'workspace') {
                 if ($clubId === null) management_reply(['error'=>'请选择社团。'], 422);

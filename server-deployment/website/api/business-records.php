@@ -182,10 +182,10 @@ function inventory_catalog(array $membership, array $clubIds, array $filters, in
 }
 
 /**
- * Borrow/issue picker: scope + keyword (or one exact asset id) returns at most $limit
- * available units, so the client never has to download the whole inventory.
+ * Return a page of available units in the selected scope, optionally filtered by keyword.
+ * An exact asset ID can also be used to validate a selection or open it from the catalog.
  */
-function inventory_options(string $clubId, string $scope, string $kind, string $search, string $asset, int $limit): array {
+function inventory_options(string $clubId, string $scope, string $kind, string $search, string $asset, int $limit, int $offset = 0): array {
     $conditions = [];
     $values = [];
     if ($scope === 'cross') {
@@ -206,7 +206,7 @@ function inventory_options(string $clubId, string $scope, string $kind, string $
     if ($asset !== '') {
         $conditions[] = 'a.asset_id=?';
         $values[] = $asset;
-    } else {
+    } elseif ($search !== '') {
         $pattern = '%'.strtr($search, ['!'=>'!!', '%'=>'!%', '_'=>'!_']).'%';
         $conditions[] = "(t.item_name LIKE ? ESCAPE '!' OR CONVERT(a.asset_id USING utf8mb4) LIKE ? ESCAPE '!')";
         $values[] = $pattern;
@@ -217,7 +217,7 @@ function inventory_options(string $clubId, string $scope, string $kind, string $
         JOIN inventory_item_types t ON t.item_type_id=a.item_type_id
         JOIN student_clubs c ON c.club_id=a.club_id
         WHERE ".implode(' AND ', $conditions)."
-        ORDER BY a.asset_id LIMIT ".($limit + 1));
+        ORDER BY a.asset_id LIMIT ".($limit + 1)." OFFSET {$offset}");
     $query->execute($values);
     $rows = $query->fetchAll();
     return ['rows'=>array_slice($rows, 0, $limit), 'more'=>count($rows) > $limit];

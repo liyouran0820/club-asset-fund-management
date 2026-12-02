@@ -10,11 +10,30 @@ function wf_row(array $r,string $key,mixed $fallback=''): mixed {foreach(($r['ro
 function wf_text(mixed $value,int $max=4000,bool $required=true): string {wf_need(is_string($value),'Invalid text value.',422);$value=trim($value);wf_need((!$required||$value!=='')&&preg_match_all('/./us',$value)<=$max,'Missing or overly long text.',422);return $value;}
 function wf_money(mixed $value): string {$value=(string)$value;wf_need((bool)preg_match('/\A\d{1,10}(?:\.\d{1,2})?\z/',$value),'Invalid monetary amount.',422);return number_format((float)$value,2,'.','');}
 function wf_date(mixed $value): string {$value=wf_text($value,10);$date=DateTimeImmutable::createFromFormat('!Y-m-d',$value);wf_need($date&&$date->format('Y-m-d')===$value,'Invalid calendar date.',422);return $value;}
-function wf_time(mixed $value,bool $future=false): string {$value=wf_text($value,40);try{$d=new DateTimeImmutable(str_replace('T',' ',$value));}catch(Throwable){wf_fail('Invalid date and time.');}wf_need(!$future||$d>new DateTimeImmutable(),'计划归还时间必须晚于当前时间。',422);return $d->format('Y-m-d H:i:s');}
+function wf_time(mixed $value): string {$value=wf_text($value,40);try{$d=new DateTimeImmutable(str_replace('T',' ',$value));}catch(Throwable){wf_fail('Invalid date and time.');}return $d->format('Y-m-d H:i:s');}
+function wf_planned_return(mixed $value): string {
+ $value=str_replace('T',' ',wf_text($value,19));
+ $error='请选择整点或半点作为计划归还时间。';
+ wf_need((bool)preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:(?:00|30)(?::00)?\z/',$value),$error,422);
+ $format=strlen($value)===16?'Y-m-d H:i':'Y-m-d H:i:s';
+ $date=DateTimeImmutable::createFromFormat('!'.$format,$value);
+ wf_need($date!==false && $date->format($format)===$value,$error,422);
+ wf_need($date>new DateTimeImmutable(),'计划归还时间必须晚于当前时间。',422);
+ return $date->format('Y-m-d H:i:s');
+}
 function wf_id(array $record): string {$id=wf_text($record['id']??'',80);wf_need((bool)preg_match('/\A[A-Z0-9][A-Z0-9-]{1,79}\z/',$id),'Invalid document reference.',422);return $id;}
 function wf_actor(int $userId,string $club): array {$user=wf_one('SELECT user_id,full_name FROM student_user_accounts WHERE user_id=?',[$userId]);$member=club_membership($userId,$club);wf_need($user!==null&&$member!==null,'A current club membership is required.',403);return ['user'=>$user,'membership'=>$member];}
 function wf_context(array $user,string $club): array {$actor=wf_actor((int)$user['user_id'],$club);return ['user'=>$user,'club'=>$club,'club_name'=>wf_query('SELECT club_name FROM student_clubs WHERE club_id=?',[$club])->fetchColumn(),'membership'=>$actor['membership'],'role'=>$actor['membership']['role'],'member_id'=>(int)$actor['membership']['membership_id'],'uid'=>(int)$user['user_id']];}
-function wf_get(string $id,bool $lock=false): ?array {$row=wf_one('SELECT * FROM club_business_documents WHERE document_id=?'.($lock?' FOR UPDATE':''),[$id]);if(!$row)return null;$r=json_decode($row['payload'],true,512,JSON_THROW_ON_ERROR);$r['_revision']=(int)$row['revision'];$r['_entityId']=(int)$row['entity_id'];$r['_entityKind']=$row['entity_kind'];$r['_clubId']=$row['club_id'];$r['_ownerClubId']=$row['owner_club_id'];return $r;}
+function wf_document_from_row(array $row): array {
+ $r=json_decode($row['payload'],true,512,JSON_THROW_ON_ERROR);
+ $r['_revision']=(int)$row['revision'];$r['_entityId']=(int)$row['entity_id'];$r['_entityKind']=$row['entity_kind'];
+ $r['_clubId']=$row['club_id'];$r['_ownerClubId']=$row['owner_club_id'];
+ return $r;
+}
+function wf_get(string $id,bool $lock=false): ?array {
+ $row=wf_one('SELECT * FROM club_business_documents WHERE document_id=?'.($lock?' FOR UPDATE':''),[$id]);
+ return $row===null?null:wf_document_from_row($row);
+}
 function wf_required(string $id): array {$r=wf_get($id,true);wf_need($r!==null,'The referenced document does not exist.',404);return $r;}
 function wf_status(array $r): string {return $r['status']??(in_array($r['type'],['borrow','issue','purchase-request'],true)?'待审批':($r['type']==='reimburse'?'待审核':'已登记'));}
 function wf_own(array $r,array $ctx): bool {return (string)($r['actorId']??'')===(string)$ctx['uid']&&($r['_clubId']??$ctx['club'])===$ctx['club'];}
@@ -28,6 +47,10 @@ function wf_visible(array $r,array $ctx): bool {
 }
 function wf_store(array $r,string $kind,int $entity,array $ctx,?array $old=null): array {
  $r['status']=wf_status($r);$r['updatedAtIso']=date(DATE_ATOM);$r['updatedByActor']=$ctx['user']['full_name'];$r['updatedByActorId']=(string)$ctx['uid'];$r['updatedByClub']=$ctx['club_name'];
+ $submissionKeys=$old['_submissionKeys']??[];
+ if(isset($ctx['submission_key']))$submissionKeys[]=$ctx['submission_key'];
+ if($submissionKeys)$r['_submissionKeys']=array_slice($submissionKeys,-16);
+ else unset($r['_submissionKeys']);
  $events=$old['_events']??[];
  if(!$old||wf_status($old)!==$r['status']){
   $targets=[['actor'=>$r['actor'],'actorId'=>(string)$r['actorId'],'club'=>$r['reporterClub']??$r['club']]];
@@ -38,6 +61,7 @@ function wf_store(array $r,string $kind,int $entity,array $ctx,?array $old=null)
  $payload=$r;unset($payload['_revision'],$payload['_entityId'],$payload['_entityKind'],$payload['images']);
  if($old){$q=wf_query('UPDATE club_business_documents SET document_status=?,payload=?,revision=revision+1,updated_at=NOW() WHERE document_id=? AND revision=?',[$r['status'],json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$r['id'],$old['_revision']]);wf_need($q->rowCount()===1,'Document changed. Refresh and retry.',409);}
  else wf_query('INSERT INTO club_business_documents(document_id,club_id,owner_club_id,actor_user_id,document_type,document_status,entity_kind,entity_id,payload) VALUES(?,?,?,?,?,?,?,?,?)',[$r['id'],$r['_clubId'],$r['_ownerClubId'],(int)$r['actorId'],$r['type'],$r['status'],$kind,$entity,json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
+ if(isset($ctx['written_documents']))$ctx['written_documents'][$r['id']]=true;
  return $r;
 }
 function wf_asset(string $id): array {$asset=wf_one('SELECT a.*,t.item_name,t.consumption_type,c.club_name FROM club_inventory_units a JOIN inventory_item_types t ON t.item_type_id=a.item_type_id JOIN student_clubs c ON c.club_id=a.club_id WHERE a.asset_id=? FOR UPDATE',[$id]);wf_need($asset!==null,'Asset not found.',404);return $asset;}
@@ -71,7 +95,7 @@ function wf_create(array $input,array $ctx,array $batch): array {
   $direct=in_array($ctx['role'],['leader','inventory'],true)&&$asset['club_id']===$ctx['club'];
   wf_need(($r['document']??'application')!=='execution'||$direct,'Cross-club requests require approval by the owning club.');
 
-  $purpose=wf_text(wf_row($r,'用途'));$planned=$type==='borrow'?wf_time(wf_row($r,'计划归还时间'),true):null;
+  $purpose=wf_text(wf_row($r,'用途'));$planned=$type==='borrow'?wf_planned_return(wf_row($r,'计划归还时间')):null;
   wf_query('INSERT INTO inventory_borrowing_and_issuance_requests(request_type,requester_member_id,lending_club_id,purpose,planned_return_at,approval_status,approver_member_id,decided_at) VALUES(?,?,?,?,?,?,?,CASE WHEN ?=1 THEN NOW() END)',[$type==='borrow'?'loan':'issue',$member,$asset['club_id'],$purpose,$planned,$direct?'approved':'pending',$direct?$member:null,(int)$direct]);$id=(int)db()->lastInsertId();
   wf_query('INSERT INTO inventory_borrowing_and_issuance_request_items(loan_request_id,asset_id,issuer_member_id,issued_at,condition_at_issue) VALUES(?,?,?,CASE WHEN ?=1 THEN NOW() END,?)',[$id,$asset['asset_id'],$direct?$member:null,(int)$direct,$direct&&$type==='borrow'?'Intact':null]);$r['_loanItemId']=(int)db()->lastInsertId();
   $r['asset']=$asset['asset_id'];$r['lender']=$asset['club_name'];$r['_ownerClubId']=$asset['club_id'];$r['direct']=$direct;$r['document']=$direct?'execution':'application';$r['status']=$direct?($type==='borrow'?'已发放':'已领用'):'待审批';
@@ -173,13 +197,17 @@ function wf_update(array $input,array $old,array $ctx): array {
  if($next===$previous)return $old;
  $reason=$next==='已驳回'?wf_text($input['rejectionReason']??'',1000):null;
  if($reason!==null){$r['rejectionReason']=$reason;$r['rejectedBy']=$ctx['user']['full_name'];$r['rejectedAt']=date(DATE_ATOM);$r['rows']=array_values(array_filter($r['rows'],fn($row)=>$row[0]!=='驳回理由'));$r['rows'][]=['驳回理由',$reason];}
+ if($next==='已撤回'){
+  $r['withdrawnBy']=$ctx['user']['full_name'];
+  $r['withdrawnAt']=date(DATE_ATOM);
+  $r['withdrawalReason']=wf_text($input['withdrawalReason']??'',4000,false);
+ }
  $owner=$old['_ownerClubId']===$ctx['club'];$same=$old['_clubId']===$ctx['club'];$own=wf_own($old,$ctx);
  if(in_array($type,['borrow','issue'],true)&&$old['document']==='application'){
   wf_need($previous==='待审批','Application is no longer pending.',409);
   $withdraw=$next==='已撤回';wf_need($withdraw?$own:($owner&&$ctx['role']==='leader'));wf_need(in_array($next,['已通过','已驳回','已撤回'],true),'Invalid application transition.',422);
   if($next==='已通过')wf_free(wf_asset($old['asset']),$id);
   wf_query('UPDATE inventory_borrowing_and_issuance_requests SET approval_status=?,approver_member_id=?,decided_at=NOW(),approval_notes=? WHERE loan_request_id=?',[$next==='已通过'?'approved':'rejected',$member,$withdraw?'Withdrawn by requester':$reason,$id]);
-  if($withdraw){$r['withdrawnBy']=$ctx['user']['full_name'];$r['withdrawnAt']=date(DATE_ATOM);$r['withdrawalReason']=wf_text($input['withdrawalReason']??'',4000,false);}
  }elseif(in_array($type,['borrow','issue'],true)&&$old['document']==='execution'){
   $item=wf_one('SELECT * FROM inventory_borrowing_and_issuance_request_items WHERE loan_item_id=? FOR UPDATE',[$old['_loanItemId']]);wf_need($item!==null,'Loan detail not found.',404);
   if($previous==='待发放'&&in_array($next,['已发放','已领用'],true)){
@@ -247,7 +275,14 @@ function wf_update(array $input,array $old,array $ctx): array {
   if($next!=='已丢失')wf_require_inspected_return($old);
   if($next==='维修中'){wf_need((bool)wf_query("SELECT maintenance_order_id FROM inventory_repair_work_orders WHERE damage_report_id=? AND status IN ('pending','in_progress')",[$id])->fetchColumn(),'A repair order is required.',409);$status='under_repair';}
   elseif($next==='已修复'){wf_need((bool)wf_query("SELECT maintenance_order_id FROM inventory_repair_work_orders WHERE damage_report_id=? AND status='repaired'",[$id])->fetchColumn(),'A completed repair is required.',409);$status='repaired';$r['resolvedAt']=date(DATE_ATOM);}
-  elseif(in_array($next,['已损坏','已确认报损'],true)){if($previous==='维修中')wf_need((bool)wf_query("SELECT maintenance_order_id FROM inventory_repair_work_orders WHERE damage_report_id=? AND status='unrepairable'",[$id])->fetchColumn(),'Complete the repair result before writing off an item under repair.',409);$status='written_off';$next='已损坏';$r['resolvedAt']=date(DATE_ATOM);}
+  elseif(in_array($next,['已损坏','已确认报损'],true)){
+   if($previous==='维修中')wf_need((bool)wf_query("SELECT maintenance_order_id FROM inventory_repair_work_orders WHERE damage_report_id=? AND status='unrepairable'",[$id])->fetchColumn(),'Complete the repair result before writing off an item under repair.',409);
+   $status='written_off';$next='已损坏';$r['resolvedAt']=date(DATE_ATOM);
+   $writeOffReason=wf_text(wf_row($input,'确认原因'),1000,false);
+   if($writeOffReason!=='')$r['rows'][]=['确认原因',$writeOffReason];
+   $r['rows'][]=['确认人',$ctx['user']['full_name']];
+   $r['rows'][]=['确认时间',date('Y-m-d H:i:s')];
+  }
   elseif($next==='已丢失'){
    wf_need($previous==='已报损待确认'&&!empty($old['_loanItemId']),'Only a pending report linked to a loan can be confirmed as lost.',409);
    wf_query("UPDATE inventory_damage_and_loss_reports SET reason_category='loss' WHERE damage_report_id=?",[$id]);
@@ -315,13 +350,17 @@ function wf_purchase_progress(string $club,array $purchaseIds=[]): array {
  foreach($progress as $row)$result[$row['purchase_id']]=['received'=>(int)$row['received'],'ordered'=>(int)$row['ordered']];
  return $result;
 }
-function wf_list(array $ctx,bool $includeInvoices=true,bool $includePurchaseProgress=false): array {
- $purchaseProgress=$includePurchaseProgress?wf_purchase_progress($ctx['club']):[];
- $rows=wf_query('SELECT document_id FROM club_business_documents WHERE club_id=? OR owner_club_id=? ORDER BY created_at,document_id',[$ctx['club'],$ctx['club']])->fetchAll();$records=[];$events=[];
- foreach($rows as $row){$r=wf_get($row['document_id']);if(!$r||!wf_visible($r,$ctx))continue;
+function wf_list(array $ctx,bool $includeInvoices=true,bool $includePurchaseProgress=false,?array $documentIds=null): array {
+ if($documentIds===[])return ['records'=>[]];
+ $filter=$documentIds===null?'':' AND document_id IN ('.implode(',',array_fill(0,count($documentIds),'?')).')';
+ $rows=wf_query('SELECT * FROM club_business_documents WHERE (club_id=? OR owner_club_id=?)'.$filter.' ORDER BY created_at,document_id',[$ctx['club'],$ctx['club'],...array_map('strval',$documentIds??[])])->fetchAll();
+ $purchaseIds=$documentIds===null?[]:array_map(fn($row)=>(int)$row['entity_id'],array_filter($rows,fn($row)=>$row['document_type']==='purchase'));
+ $purchaseProgress=$includePurchaseProgress&&($documentIds===null||$purchaseIds)?wf_purchase_progress($ctx['club'],$purchaseIds):[];
+ $records=[];$events=[];
+ foreach($rows as $row){$r=wf_document_from_row($row);if(!wf_visible($r,$ctx))continue;
   if($r['type']==='purchase'&&isset($purchaseProgress[$r['_entityId']]))$r['receiptProgress']=$purchaseProgress[$r['_entityId']];
-  foreach($r['_events']??[] as $event)if(array_filter($event['targets']??[],fn($target)=>(string)($target['actorId']??'')===(string)$ctx['uid']&&($target['club']??'')===$ctx['club_name']))$events[]=$event;
-  unset($r['_events']);
+  if($documentIds===null)foreach($r['_events']??[] as $event)if(array_filter($event['targets']??[],fn($target)=>(string)($target['actorId']??'')===(string)$ctx['uid']&&($target['club']??'')===$ctx['club_name']))$events[]=$event;
+  unset($r['_events'],$r['_submissionKeys']);
   if(!in_array($ctx['role'],['leader','inventory','finance'],true)){foreach($r['stock']??[] as $i=>$stock)$r['stock'][$i]['location']='—';foreach($r['rows'] as $i=>$field)if(in_array($field[0],['入库位置','存放位置'],true))$r['rows'][$i][1]='—';}
   if($r['type']==='purchase'){
    $counts=wf_query('SELECT purchase_line_id,quantity,received_quantity FROM purchase_order_items WHERE purchase_id=?',[$r['_entityId']])->fetchAll(PDO::FETCH_ASSOC|PDO::FETCH_UNIQUE);
@@ -353,6 +392,7 @@ function wf_list(array $ctx,bool $includeInvoices=true,bool $includePurchaseProg
   }
   $records[]=$r;
  }
+ if($documentIds!==null)return ['records'=>$records];
  usort($events,fn($a,$b)=>strcmp($a['at'],$b['at']));$state=wf_query('SELECT state_json FROM club_notification_states WHERE user_id=? AND club_id=?',[$ctx['uid'],$ctx['club']])->fetchColumn();
  return ['records'=>$records,'events'=>array_slice($events,-500),'inbox'=>$state?json_decode($state,true,512,JSON_THROW_ON_ERROR):['messages'=>[],'states'=>[]]];
 }
