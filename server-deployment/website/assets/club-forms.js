@@ -379,7 +379,7 @@
     borrow: ['借用申请单', 'BR', [['资产编号','stock'], ['用途'], ['计划归还时间', 'loan-return']]],
     issue: ['耗材领用申请单', 'IS', [['资产编号','stock'], ['用途']]],
     'purchase-request': ['采购申请单', 'PR', [['拟采购内容'], ['用途'], ['预计金额', 'money']]],
-    purchase: ['采购单', 'PO', [['采购日期', 'date']]],
+    purchase: ['采购单', 'PO', [['采购日期', 'purchase-date']]],
     receipt: ['入库单', 'IN', [['采购单号', 'orders'], ['入库位置']]],
     reimburse: ['报销单', 'RE', [['采购单号', 'orders'], ['申请金额', 'money'], ['发票号码'], ['发票图片', 'image']]],
     damage: ['报损记录', 'DM', [['资产编号','damage-stock'], ['问题类型','damage-kind'], ['损坏或丢失说明']]],
@@ -769,14 +769,26 @@
     box.append(options);
     return box;
   }
-  function loanReturnField(label,value) {
-    const box=create('fieldset','mb-3');
+  const isoDate=date=>date.toISOString().slice(0,10);
+  const parseCalendarDate=date=>new Date(date+'T00:00:00Z');
+  const firstCalendarDate='0001-01-01';
+  function shiftCalendarDay(date,days) {
+    const result=parseCalendarDate(date);
+    result.setUTCDate(result.getUTCDate()+days);
+    return result;
+  }
+  const arrowOffset=(key,columns)=>({ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns})[key];
+  function setFocused(buttons,target) {
+    for(const button of buttons) button.tabIndex=button===target?0:-1;
+  }
+  function showSelection(buttons,value) {
+    const selected=buttons.find(button=>!button.disabled && button.value===value);
+    for(const button of buttons) button.setAttribute('aria-pressed',String(button===selected));
+    setFocused(buttons,selected || buttons.find(button=>!button.disabled));
+  }
+  function calendarField(label,value,minimum=()=>firstCalendarDate) {
+    const box=create('fieldset','loan-return-panel');
     box.append(create('legend','form-label mb-2',label));
-    const layout=create('div','loan-return-layout');
-    const dateBox=create('fieldset','loan-return-panel');
-    const timeBox=create('fieldset','loan-return-panel');
-    dateBox.append(create('legend','form-label mb-2','归还日期'));
-    timeBox.append(create('legend','form-label mb-2','归还时段'));
     const calendarNav=create('div','loan-return-nav');
     const monthLabel=create('span','fw-medium text-center');
     monthLabel.setAttribute('aria-live','polite');
@@ -784,43 +796,20 @@
     weekdays.setAttribute('aria-hidden','true');
     for(const day of ['周一','周二','周三','周四','周五','周六','周日']) weekdays.append(create('span','',day));
     const calendar=create('div','loan-return-days');
-    const slotGrid=create('div','loan-return-slots');
-    const timeHint=create('p','text-secondary mb-0','请先选择归还日期。');
-    timeHint.setAttribute('aria-live','polite');
-    dateBox.append(calendarNav,weekdays,calendar);
-    timeBox.append(timeHint,slotGrid);
-    layout.append(dateBox,timeBox);
-    const combined=create('input');
-    combined.type='hidden';
-    box.append(layout,combined);
-
-    const isoDate=date=>date.toISOString().slice(0,10);
-    const parseDate=date=>new Date(date+'T00:00:00Z');
-    const dayShift=(date,days)=>{const result=parseDate(date);result.setUTCDate(result.getUTCDate()+days);return isoDate(result);};
-    const firstDay=now=>now.slice(11)>='23:30'?dayShift(now.slice(0,10),1):now.slice(0,10);
-    const monthOf=date=>parseDate(date.slice(0,7)+'-01');
-    const slots=Array.from({length:48},(_,index)=>{
-      const time=String(Math.floor(index/2)).padStart(2,'0')+(index%2?':30':':00');
-      const button=action(time,'loan-return-pick');
-      button.value=time;
-      slotGrid.append(button);
-      return button;
-    });
-    const saved=/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?$/.exec(value || '');
-    let selectedDay='', selectedSlot='';
-    const earliest=firstDay(loanNow());
-    if(saved && saved[1]>=earliest && !Number.isNaN(parseDate(saved[1]).getTime()) && isoDate(parseDate(saved[1]))===saved[1]) {
-      selectedDay=saved[1];
-      if(slots.some(button=>button.value===saved[2])) selectedSlot=saved[2];
+    const input=create('input');
+    input.type='hidden';
+    box.append(calendarNav,weekdays,calendar,input);
+    const earliest=minimum();
+    const initial=parseCalendarDate(value);
+    if(value>=earliest && !Number.isNaN(initial.getTime()) && isoDate(initial)===value) {
+      input.value=value;
     }
-    let visibleMonth=monthOf(selectedDay || earliest), dayButtons=[];
-    const setFocused=(buttons,target)=>{
-      for(const button of buttons) button.tabIndex=button===target?0:-1;
-    };
-    const showSelection=(buttons,value)=>{
-      const selected=buttons.find(button=>!button.disabled && button.value===value);
-      for(const button of buttons) button.setAttribute('aria-pressed',String(button===selected));
-      setFocused(buttons,selected || buttons.find(button=>!button.disabled));
+    const monthOf=date=>parseCalendarDate(date.slice(0,7)+'-01');
+    let visibleMonth=monthOf(input.value || earliest), dayButtons=[];
+    const shiftMonth=(offset,day=1)=>{
+      const result=new Date(visibleMonth);
+      result.setUTCMonth(result.getUTCMonth()+offset,day);
+      return result;
     };
     const monthButtons=[];
     for(const [offset,symbol,caption] of [[-12,'«','上一年'],[-1,'‹','上一月'],[1,'›','下一月'],[12,'»','下一年']]) {
@@ -835,9 +824,8 @@
       monthButtons.push([button,offset]);
     }
     calendarNav.append(monthButtons[0][0],monthButtons[1][0],monthLabel,monthButtons[2][0],monthButtons[3][0]);
-    const shiftMonth=offset=>new Date(Date.UTC(visibleMonth.getUTCFullYear(),visibleMonth.getUTCMonth()+offset,1));
     function paintCalendar() {
-      const first=firstDay(loanNow());
+      const first=minimum();
       const month=isoDate(visibleMonth).slice(0,7);
       monthLabel.textContent=month;
       for(const [button,offset] of monthButtons) {
@@ -851,7 +839,7 @@
         calendar.append(space);
       }
       dayButtons=[];
-      const end=new Date(Date.UTC(visibleMonth.getUTCFullYear(),visibleMonth.getUTCMonth()+1,0)).getUTCDate();
+      const end=shiftMonth(1,0).getUTCDate();
       for(let day=1;day<=end;day++) {
         const iso=month+'-'+String(day).padStart(2,'0');
         const button=action(String(day),'loan-return-pick');
@@ -859,18 +847,76 @@
         button.setAttribute('aria-label',iso);
         button.disabled=iso<first;
         button.addEventListener('click',()=>{
-          if(iso<firstDay(loanNow())) {paintCalendar();return;}
-          selectedDay=iso;
-          showSelection(dayButtons,selectedDay);
-          refreshSlots();
+          if(iso<minimum()) {paintCalendar();return;}
+          input.value=iso;
+          showSelection(dayButtons,input.value);
+          input.dispatchEvent(new Event('change'));
         });
         calendar.append(button);
         dayButtons.push(button);
       }
-      showSelection(dayButtons,selectedDay);
+      showSelection(dayButtons,input.value);
     }
+    calendar.addEventListener('keydown',event=>{
+      const offset=arrowOffset(event.key,7);
+      if (!offset || !dayButtons.includes(event.target)) return;
+      event.preventDefault();
+      const date=shiftCalendarDay(event.target.value,offset);
+      if(date.getUTCFullYear()>9999) return;
+      const target=isoDate(date);
+      if(target<minimum()) return;
+      if(!target.startsWith(isoDate(visibleMonth).slice(0,7))) {
+        visibleMonth=monthOf(target);
+        paintCalendar();
+      }
+      const next=dayButtons.find(button=>button.value===target);
+      setFocused(dayButtons,next);
+      next?.focus();
+    });
+    function refreshExpiredDates() {
+      const first=minimum();
+      if(input.value && input.value<first) {
+        input.value='';
+        visibleMonth=monthOf(first);
+        paintCalendar();
+      } else if(!input.value && !dayButtons.some(button=>button.value>=first && !button.disabled)) {
+        visibleMonth=monthOf(first);
+        paintCalendar();
+      }
+    }
+    paintCalendar();
+    return {box,input,refreshExpiredDates,focus:()=>dayButtons.find(button=>!button.disabled)?.focus()};
+  }
+  function loanReturnField(label,value) {
+    const box=create('fieldset','mb-3');
+    box.append(create('legend','form-label mb-2',label));
+    const layout=create('div','loan-return-layout');
+    const timeBox=create('fieldset','loan-return-panel');
+    timeBox.append(create('legend','form-label mb-2','归还时段'));
+    const slotGrid=create('div','loan-return-slots');
+    const timeHint=create('p','text-secondary mb-0','请先选择归还日期。');
+    timeHint.setAttribute('aria-live','polite');
+    const saved=/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?$/.exec(value || '');
+    const date=calendarField('归还日期',saved?.[1],()=>{
+      const now=loanNow(), day=now.slice(0,10);
+      return now.slice(11)>='23:30' ? isoDate(shiftCalendarDay(day,1)) : day;
+    });
+    timeBox.append(timeHint,slotGrid);
+    layout.append(date.box,timeBox);
+    const combined=create('input');
+    combined.type='hidden';
+    box.append(layout,combined);
+    const slots=Array.from({length:48},(_,index)=>{
+      const time=String(Math.floor(index/2)).padStart(2,'0')+(index%2?':30':':00');
+      const button=action(time,'loan-return-pick');
+      button.value=time;
+      slotGrid.append(button);
+      return button;
+    });
+    let selectedSlot=date.input.value ? saved?.[2] || '' : '';
     function refreshSlots() {
       const now=loanNow();
+      const selectedDay=date.input.value;
       slotGrid.hidden=!selectedDay;
       timeHint.textContent=selectedDay || '请先选择归还日期。';
       for(const button of slots) button.disabled=!selectedDay || selectedDay+'T'+button.value<=now;
@@ -882,21 +928,7 @@
       selectedSlot=button.value;
       refreshSlots();
     });
-    const arrowOffset=(key,columns)=>({ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns})[key];
-    calendar.addEventListener('keydown',event=>{
-      const offset=arrowOffset(event.key,7);
-      if (!offset || !dayButtons.includes(event.target)) return;
-      event.preventDefault();
-      const target=dayShift(event.target.value,offset);
-      if(target<firstDay(loanNow()) || target.startsWith('+')) return;
-      if(!target.startsWith(isoDate(visibleMonth).slice(0,7))) {
-        visibleMonth=monthOf(target);
-        paintCalendar();
-      }
-      const next=dayButtons.find(button=>button.value===target);
-      setFocused(dayButtons,next);
-      next?.focus();
-    });
+    date.input.addEventListener('change',refreshSlots);
     slotGrid.addEventListener('keydown',event=>{
       const columns=getComputedStyle(slotGrid).gridTemplateColumns.split(' ').length;
       const offset=arrowOffset(event.key,columns);
@@ -908,25 +940,18 @@
       next.focus();
     });
     const validate=message=>{
-      if (selectedDay && selectedDay<firstDay(loanNow())) {
-        selectedDay='';
-        visibleMonth=monthOf(firstDay(loanNow()));
-        paintCalendar();
-      }
+      date.refreshExpiredDates();
       const wasSelected=Boolean(selectedSlot);
       refreshSlots();
       if (combined.value) return true;
+      const selectedDay=date.input.value;
       message.textContent=wasSelected?'计划归还时间必须晚于当前时间。'
         :selectedDay?'请选择归还时段。':'请选择归还日期。';
       message.hidden=false;
-      if(!selectedDay && dayButtons.every(button=>button.disabled)) {
-        visibleMonth=monthOf(firstDay(loanNow()));
-        paintCalendar();
-      }
-      (selectedDay?slots:dayButtons).find(button=>!button.disabled)?.focus();
+      if (selectedDay) slots.find(button=>!button.disabled)?.focus();
+      else date.focus();
       return false;
     };
-    paintCalendar();
     refreshSlots();
     return [box,combined,validate];
   }
@@ -2383,6 +2408,19 @@
         fieldContainer.append(box);
         return [key,kind,input];
       }
+      if(kind==='purchase-date') {
+        const now=new Date();
+        const today=isoDate(new Date(now.getTime()-now.getTimezoneOffset()*60000));
+        const {box,input}=calendarField(key,today);
+        const column=create('div','col-md-6');
+        const selected=create('output','d-block mt-2 text-secondary text-end',input.value);
+        input.addEventListener('change',()=>{selected.value=input.value;});
+        box.classList.add('purchase-date-calendar');
+        box.append(selected);
+        column.append(box);
+        fieldContainer.append(column);
+        return [key,kind,input];
+      }
       if(kind==='stock') {
         const input=create('input');
         input.type='hidden';
@@ -2403,7 +2441,7 @@
       if(kind==='sale-stock')input.dataset.saleStock='';
       if(type==='sale' && kind==='datetime-local')input.value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
       if(type==='sale' && key==='买方备注'){input.required=false;input.placeholder='可选';}
-      if(type==='purchase'){box.classList.add('col-md-6');box.classList.remove('mb-3');if(kind==='date')input.value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);}
+      if(type==='purchase'){box.classList.add('col-md-6');box.classList.remove('mb-3');}
       fieldContainer.append(box);return [key,kind,input];
     });
     if(loanForm){
@@ -2761,7 +2799,7 @@
     }
     if (source) {
       for (const [key,kind,input] of inputs) {
-        if (['image','stock','loan-return'].includes(kind)) continue;
+        if (['image','stock','loan-return','purchase-date'].includes(kind)) continue;
         const value=rowValue(source,key) || '';
         if (input.tagName==='SELECT' && ![...input.options].some(option=>option.value===value)) continue;
         input.value=value;input.dispatchEvent(new Event('change'));

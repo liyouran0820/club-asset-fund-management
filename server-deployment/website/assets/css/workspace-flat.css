@@ -503,6 +503,9 @@ main[data-page] .workspace-form-editor :is(.form-control, .form-select):focus {
   width: auto;
   padding-inline: 4px;
 }
+.purchase-date-calendar {
+  max-width: 21rem;
+}
 .loan-return-nav,
 .loan-return-days,
 .loan-return-slots {
