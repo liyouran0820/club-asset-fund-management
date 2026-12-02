@@ -24,8 +24,7 @@ function member_workspace_page(array $user, array $membership, string $page, boo
         'dashboard' => ['工作台', 'M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM9 21v-8h6v8', []],
         'assets' => ['物品目录', 'M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10', []],
         'requests' => ['借领', 'M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4', [
-            'borrow' => '新建借用',
-            'issue' => '新建领用',
+            'loan' => '新建借领',
         ]],
         'purchase' => [
             $leader || $inventory ? '采购与入库' : '采购',
@@ -78,12 +77,12 @@ function member_workspace_page(array $user, array $membership, string $page, boo
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= $title ?> · 社团资产与经费</title>
   <link rel="stylesheet" href="<?= $asset('css/tabler.min.css') ?>">
-  <link rel="stylesheet" href="<?= $asset('css/workspace-flat.css?v=20261201-form-layout') ?>">
-  <script defer src="<?= $asset('club-i18n.js?v=20261201-asset-picker') ?>"></script>
+  <link rel="stylesheet" href="<?= $asset('css/workspace-flat.css?v=20261202-return-calendar') ?>">
+  <script defer src="<?= $asset('club-i18n.js?v=20261202-loan-scope') ?>"></script>
   <script defer src="<?= $asset('project-ui.js?v=20261123-member-links') ?>"></script>
   <script defer src="<?= $asset('club-auth.js?v=20261202-memberships') ?>"></script>
   <script defer src="<?= $asset('club-docx.js?v=20261119-notifications-18') ?>"></script>
-  <script defer src="<?= $asset('club-forms.js?v=20261202-purchase-receipts') ?>"></script>
+  <script defer src="<?= $asset('club-forms.js?v=20261202-return-calendar') ?>"></script>
   <link rel="stylesheet" href="<?= $asset('css/club-discovery.css?v=20261125-cartoon-buttons') ?>">
   <script defer src="<?= $asset('club-discovery.js?v=20261126-rejection-notes') ?>"></script>
   <script defer src="<?= $asset('workspace-motion.js?v=20261124-merged') ?>"></script>
