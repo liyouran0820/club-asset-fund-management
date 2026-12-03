@@ -72,11 +72,34 @@
 @media(max-width:640px){.showcase-detail-button{padding:9px 12px;gap:10px;font-size:.77rem;min-height:46px}.showcase-detail-button>span:last-child{flex-basis:24px;width:24px;height:24px}.showcase-join-button{min-height:52px}}
 @media(prefers-reduced-motion:reduce){.showcase-detail-button,.showcase-join-button,.showcase-button-spark,.showcase-detail-button>span:last-child{transition:none}.showcase-detail-button:hover,.showcase-join-button:hover:not(:disabled),.showcase-detail-button:hover>span:last-child,.showcase-join-button:hover .showcase-button-spark{transform:none}}
 
-/* Compact rejection dialog: override native dialog stretching and card sizing. */
-dialog.rejection-dialog {inset:0;margin:auto;height:fit-content!important;min-height:0!important;max-height:85dvh;padding:24px!important;border:1px solid var(--tblr-border-color);border-radius:16px;box-shadow:0 18px 60px rgba(0,0,0,.22);overflow:auto;background:var(--tblr-bg-surface);color:var(--tblr-body-color)}
-dialog.rejection-dialog:not([open]){display:none}
-dialog.rejection-dialog[open]{display:block}
-dialog.rejection-dialog form{margin:0;height:auto;min-height:0}
-dialog.rejection-dialog textarea{height:6rem;min-height:5rem;max-height:12rem;resize:vertical}
-dialog.rejection-dialog .btn-list{margin-top:16px}
-dialog.rejection-dialog::backdrop{background:rgba(12,18,30,.45)}
+.member-review-dialog {
+  width: min(32rem, calc(100% - 2rem));
+  max-height: 85dvh;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--ws-line, var(--tblr-border-color));
+  border-radius: 8px;
+  background: var(--ws-surface, var(--tblr-bg-surface));
+  color: var(--ws-ink, var(--tblr-body-color));
+  box-shadow: 0 18px 60px rgb(0 0 0 / .22);
+}
+.member-review-dialog::backdrop {
+  background: rgb(12 18 30 / .45);
+}
+.member-review-heading {
+  padding: 16px 24px;
+  border-inline-start: 4px solid #82b6ff;
+  background: #153762;
+  color: #f8fbff;
+}
+.member-review-body,
+.member-review-actions {
+  padding: 16px 24px;
+}
+.member-review-body dd {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.member-review-actions {
+  border-top: 1px solid var(--ws-line, var(--tblr-border-color));
+}

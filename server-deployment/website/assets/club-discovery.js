@@ -5,15 +5,78 @@
  const button=(text,fn,cls='btn btn-primary')=>{const b=el('button',cls,text);b.type='button';b.onclick=fn;return b;};
  let session,clubs=[];
  window.clubI18n?.register({'成员管理':'Members','快捷加成员':'Quick Add Member','入社申请':'Join Application','审核入社申请':'Review Join Application'});
- async function askRejectionReason(applicant){
+ function reviewApplication(section,item,decision){
+  const rejecting=decision==='rejected';
+  const dialog=el('dialog','member-review-dialog');
+  const title=el('h2','member-review-heading h3 mb-0',rejecting?t('驳回入社申请','Decline Join Application'):t('通过入社申请','Approve Join Application'));
+  title.id='member-review-title';
+  dialog.setAttribute('aria-labelledby',title.id);
+  const form=el('form');
+  form.noValidate=true;
+  const body=el('div','member-review-body');
+  const details=el('dl','row g-2 mb-0');
+  const fields=[
+   [t('申请人','Applicant'),item.full_name+' · '+item.email],
+   [t('社团','Club'),item.club_name],
+  ];
+  if(item.message)fields.push([t('留言','Message'),item.message]);
+  for(const [label,value] of fields)details.append(el('dt','col-4 mb-0',label),el('dd','col-8 mb-0 text-break',value));
+  body.append(details);
+
+  let reason;
+  const feedback=el('p','text-danger mt-3 mb-0');
+  feedback.setAttribute('role','alert');
+  feedback.hidden=true;
+  if(rejecting){
+   const label=el('label','form-label d-block mt-3 mb-0',t('驳回理由（必填）','Rejection Reason (required)'));
+   reason=el('textarea','form-control mt-1');
+   reason.required=true;
+   reason.maxLength=1000;
+   reason.rows=3;
+   reason.addEventListener('input',()=>alertAt(feedback,''));
+   label.append(reason);
+   body.append(label);
+  }
+  body.append(feedback);
+  const controls=el('div','member-review-actions btn-list justify-content-end');
+  const cancel=button(t('取消','Cancel'),()=>dialog.close(),'btn btn-outline-secondary');
+  const submitLabel=rejecting?t('确认驳回','Confirm Decline'):t('确认通过','Confirm Approval');
+  const submit=el('button',rejecting?'btn btn-danger':'btn btn-primary',submitLabel);
+  submit.type='submit';
+  controls.append(cancel,submit);
+  form.append(body,controls);
+  dialog.append(title,form);
+
+  let reviewed=false;
   return new Promise(resolve=>{
-   const dialog=el('dialog','card p-4 rejection-dialog');dialog.style.width='min(32rem, calc(100vw - 32px))';
-   const form=el('form'),title=el('h3','mb-3',t('驳回申请','Decline Application')+' · '+applicant);
-   const label=el('label','form-label',t('驳回理由（必填）','Rejection Reason (required)')),input=el('textarea','form-control mb-3');input.required=true;input.maxLength=1000;input.rows=3;label.append(input);
-   const controls=el('div','btn-list justify-content-end'),cancel=button(t('取消','Cancel'),()=>{resolve(null);dialog.close();},'btn btn-outline-secondary');
-   const submit=el('button','btn btn-danger',t('确认驳回','Confirm Decline'));submit.type='submit';controls.append(cancel,submit);form.append(title,label,controls);dialog.append(form);document.body.append(dialog);
-   form.onsubmit=event=>{event.preventDefault();input.setCustomValidity(input.value.trim()?'':t('请填写驳回理由','Enter a reason for rejection.'));if(!form.reportValidity())return;resolve(input.value.trim());dialog.close();};
-   input.oninput=()=>input.setCustomValidity('');dialog.addEventListener('cancel',()=>resolve(null));dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();input.focus();
+   form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(submit.disabled)return;
+    const note=reason?.value.trim() || '';
+    if(rejecting && !note){
+     alertAt(feedback,t('请填写驳回理由','Enter a reason for rejection.'));
+     reason.focus();
+     return;
+    }
+    submit.disabled=cancel.disabled=true;
+    submit.textContent=t('正在提交…','Submitting…');
+    alertAt(feedback,'');
+    try{
+     await request('review',{id:item.application_id,decision,note});
+     reviewed=true;
+     dialog.close();
+    }catch(error){
+     alertAt(feedback,error.message);
+    }finally{
+     submit.disabled=cancel.disabled=false;
+     submit.textContent=submitLabel;
+    }
+   });
+   dialog.addEventListener('cancel',event=>{if(submit.disabled)event.preventDefault();});
+   dialog.addEventListener('close',()=>{dialog.remove();resolve(reviewed);},{once:true});
+   section.append(dialog);
+   dialog.showModal();
+   (reason || cancel).focus();
   });
  }
  async function request(action,data,params={}){const endpoint=new URL(url);endpoint.searchParams.set('action',action);for(const [key,value] of Object.entries(params))endpoint.searchParams.set(key,value);const res=await fetch(endpoint,{cache:'no-store',...(data?{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':session.csrf},body:JSON.stringify(data)}:{})});const json=await res.json();if(!res.ok)throw Error(json.error||'Request failed.');return json;}
@@ -128,10 +191,48 @@
   const identity=el('input','form-control');identity.required=true;identity.placeholder=t('注册邮箱或用户编号','Registered email or user ID');identity.setAttribute('aria-label',identity.placeholder);const submit=el('button','btn btn-primary',t('直接添加普通成员','Add member directly'));submit.type='submit';
   for(const node of [select,identity,submit]){const col=el('div','col-md-4');col.append(node);form.append(col);}form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{await request('add-member',{club:select.value,identity:identity.value});identity.value='';await reload();alertAt(status,'');}catch(e){alertAt(status,e.message);}finally{submit.disabled=false;}};body.append(form);
   const reloadRoster=memberRoster(body,select);
-  async function reload(){try{const data=await request('applications',null,current?{club:current}:{});list.replaceChildren();const table=el('table','table table-vcenter join-review-table');const head=el('thead'),tr=el('tr');for(const title of [t('申请人','Applicant'),t('社团','Club'),t('留言','Message'),t('状态','Status'),t('驳回理由','Rejection Reason'),t('操作','Actions')])tr.append(el('th','',title));head.append(tr);table.append(head);const rows=el('tbody');for(const item of data.rows){const tr=el('tr');for(const value of [item.full_name+' · '+item.email,item.club_name,item.message||'—',({pending:t('待审核','Pending'),approved:t('已通过','Approved'),rejected:t('已驳回','Declined')})[item.status],item.review_note||'—'])tr.append(el('td','',value));const action=el('td');if(item.status==='pending')for(const [decision,label] of [['approved',t('通过','Approve')],['rejected',t('驳回','Decline')]])action.append(button(label,async()=>{let note='';if(decision==='rejected'){note=await askRejectionReason(item.full_name);if(note===null)return;}else if(!confirm(label+' '+item.full_name+'?'))return;try{await request('review',{id:item.application_id,decision,note});await reload();}catch(e){alertAt(status,e.message);}},'btn btn-sm '+(decision==='approved'?'btn-primary':'btn-outline-danger')+' me-2'));else action.textContent='—';tr.append(action);rows.append(tr);}table.append(rows);list.append(table);await reloadRoster();}catch(e){alertAt(status,e.message);}}
+  let reviewing=false;
+  let applicationGeneration=0;
+  async function decide(item,decision){
+   if(reviewing)return;
+   reviewing=true;
+   try{
+    if(await reviewApplication(section,item,decision)){
+     alertAt(status,'');
+     await reload();
+    }
+   }finally{reviewing=false;}
+  }
+  async function reload(){
+   const generation=++applicationGeneration;
+   try{
+    const data=await request('applications',null,current?{club:current}:{});
+    if(generation!==applicationGeneration)return;
+    const table=el('table','table table-vcenter join-review-table');
+    const head=el('thead'),titles=el('tr');
+    for(const title of [t('申请人','Applicant'),t('社团','Club'),t('留言','Message'),t('状态','Status'),t('驳回理由','Rejection Reason'),t('操作','Actions')])titles.append(el('th','',title));
+    head.append(titles);
+    const rows=el('tbody');
+    for(const item of data.rows){
+     const row=el('tr');
+     const state={pending:t('待审核','Pending'),approved:t('已通过','Approved'),rejected:t('已驳回','Declined')}[item.status];
+     for(const value of [item.full_name+' · '+item.email,item.club_name,item.message||'—',state,item.review_note||'—'])row.append(el('td','',value));
+     const actions=el('td');
+     if(item.status==='pending'){
+      actions.append(button(t('通过','Approve'),()=>void decide(item,'approved'),'btn btn-sm btn-primary me-2'));
+      actions.append(button(t('驳回','Decline'),()=>void decide(item,'rejected'),'btn btn-sm btn-outline-danger me-2'));
+     }else actions.textContent='—';
+     row.append(actions);
+     rows.append(row);
+    }
+    table.append(head,rows);
+    list.replaceChildren(table);
+    await reloadRoster();
+   }catch(error){if(generation===applicationGeneration)alertAt(status,error.message);}
+  }
   await reload();
   if(new URLSearchParams(location.search).get('create')==='add-member'){identity.focus();form.scrollIntoView({block:'center'});}
-  let refreshing=false;const sync=async()=>{if(document.hidden||refreshing)return;refreshing=true;try{await reload();}finally{refreshing=false;}};
+  let refreshing=false;const sync=async()=>{if(document.hidden||refreshing||reviewing)return;refreshing=true;try{await reload();}finally{refreshing=false;}};
   const timer=setInterval(()=>{if(section.isConnected)void sync();else clearInterval(timer);},15000);
  }
  init().catch(e=>console.error('Club discovery:',e));
