@@ -528,7 +528,7 @@ main[data-page] .workspace-form-editor :is(.form-control, .form-select):focus {
   text-align: center;
 }
 .loan-return-slots {
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-block-start: 8px;
 }
 .loan-return-slots[hidden] {
@@ -559,19 +559,14 @@ main[data-page] .workspace-form-editor :is(.form-control, .form-select):focus {
 .loan-return-pick:disabled {
   opacity: .42;
 }
-@media (max-width: 1199.98px) {
-  .loan-return-slots {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}
 @media (max-width: 767.98px) {
   .loan-return-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 380px) {
+@media (max-width: 420px) {
   .loan-return-slots {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 575.98px) {

@@ -118,7 +118,7 @@ function inventory_catalog(array $membership, array $clubIds, array $filters, in
     $canArchive = in_array($membership['role'], ['leader', 'inventory'], true);
     $archive = $canArchive && ($filters['catalog'] ?? '') === 'archive';
     $sold = ($filters['catalog'] ?? '') === 'sold';
-    $state = $filters['status'] ?? '';
+    $state = $sold || $archive ? '' : ($filters['status'] ?? '');
     $pending = asset_reservation_sql('a', "'pending'");
     $approved = asset_reservation_sql('a', "'approved'");
     $effectiveStatus = "CASE WHEN a.status IN ('available','available_for_issue') AND {$approved} THEN 'reserved_approved'

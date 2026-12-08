@@ -128,9 +128,11 @@
   const adminPage=document.querySelector('[data-management="admin"]');
   if(memberPage || (adminPage && query.get('section')==='members')) {
    const host=memberPage?memberPage.querySelector('#club-records'):adminPage.querySelector('.container-xl');
-   if(adminPage){adminPage.querySelector('[data-management-content]').hidden=true;adminPage.querySelectorAll('[data-admin-tab]').forEach(tab=>tab.classList.remove('active'));const link=adminPage.querySelector('[data-join-nav]');if(link)link.classList.add('active');}
-   if(host&&(session.systemAdmin||leaders.length)){const section=el('section','card');host.append(section);await reviewPanel(section,leaders,current);
-    if(adminPage)adminPage.querySelectorAll('[data-admin-tab]').forEach(tab=>tab.addEventListener('click',()=>{section.remove();adminPage.querySelector('[data-management-content]').hidden=false;adminPage.querySelector('[data-join-nav]')?.classList.remove('active');const address=new URL(location.href);address.searchParams.delete('section');history.replaceState(null,'',address);}));
+   if(host&&(session.systemAdmin||leaders.length)){
+    const section=el('section','card');
+    if(adminPage)section.dataset.adminMembersPanel='';
+    host.append(section);
+    await reviewPanel(section,leaders,current);
    }
   }
   if(adminPage && session.systemAdmin){const badge=adminPage.querySelector('[data-join-count]');const update=async()=>{try{const data=await request('applications');const n=data.rows.filter(r=>r.status==='pending').length;if(badge){badge.textContent=String(n);badge.hidden=!n;}}catch{}};void update();setInterval(()=>{if(!document.hidden)void update();},15000);}
@@ -227,6 +229,7 @@
   section.append(el('div','card-header h3','入社申请与成员添加'));const body=el('div','card-body');section.append(body);const status=el('div','alert alert-danger');status.hidden=true;body.append(status);
   const list=el('div','table-responsive');body.append(list);
   const options=session.systemAdmin?(await request('clubs')).clubs:leaders.filter(m=>!current || m.club_id===current);
+  if(!section.isConnected)return;
   const form=el('form','row g-3 mt-4');const select=el('select','form-select');select.setAttribute('aria-label','选择社团');for(const club of options){const o=originalText('option','',club.club_name+' · '+club.club_id);o.value=club.club_id;select.append(o);}if(current&&options.some(c=>c.club_id===current))select.value=current;
   const identity=el('input','form-control');identity.required=true;identity.placeholder='注册邮箱或用户编号';identity.setAttribute('aria-label',identity.placeholder);const submit=el('button','btn btn-primary','直接添加普通成员');submit.type='submit';
   for(const node of [select,identity,submit]){const col=el('div','col-md-4');col.append(node);form.append(col);}form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{await request('add-member',{club:select.value,identity:identity.value});identity.value='';await reload();alertAt(status,'');}catch(e){showReviewError(status,e);}finally{submit.disabled=false;}};body.append(form);
