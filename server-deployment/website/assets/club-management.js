@@ -5,6 +5,53 @@
   const app = new URL('../', document.currentScript.src);
   const content = page.querySelector('[data-management-content]');
   const error = page.querySelector('[data-management-error]');
+  window.clubI18n?.register({
+    '系统管理':'System Administration', '系统管理栏目':'Administration Sections', '成员管理':'Members',
+    '社团与成员':'Clubs and Members', '用户账号':'User Accounts', '业务记录':'Business Records',
+    '创建社团':'Create Club', '社团编号':'Club ID', '社团名称':'Club Name', '全部社团':'All Clubs',
+    '编号':'ID', '社团':'Club', '成员数':'Members', '操作':'Actions', '管理成员':'Manage Members',
+    '查看工作台':'Open Workspace', '社团成员':'Club Members', '注册邮箱':'Registered Email', '角色':'Role',
+    '成员角色':'Member Role', '保存成员与角色':'Save Member and Role', '添加普通成员':'Add Member',
+    '改角色':'Edit Role', '移除':'Remove', '确认移除':'Confirm Removal', '确认移出本社团：':'Remove from this club: ',
+    '按姓名或邮箱搜索':'Search by name or email', '搜索':'Search', '用户':'User', '用户编号':'User ID',
+    '系统角色':'System Role', '系统管理员':'Administrator', '记录类型':'Record Type', '记录明细':'Record Details',
+    '暂无记录。':'No records.', '查看':'View', '下载发票附件':'Download Invoice Attachment',
+    '当前数据库没有可查看的业务表。':'No business tables are available.',
+    '物品品目':'Item Types', '资产库存':'Asset Inventory', '采购申请':'Purchase Requests',
+    '报销申请':'Reimbursement Requests', '报销发票':'Reimbursement Invoices', '借用与领用申请':'Loan and Supply Requests',
+    '借领明细':'Loan and Supply Items', '报损与丢失':'Damage and Loss Reports', '物品出售':'Asset Sales',
+    '类别':'Category', '规格':'Specification', '计量单位':'Unit of Measure', '类型':'Type', '金额':'Amount',
+    '采购申请编号':'Purchase Request ID', '申请成员编号':'Requesting Member ID', '申请时间':'Requested At',
+    '审批状态':'Approval Status', '审批成员编号':'Approver Member ID', '审批时间':'Decided At', '审批意见':'Approval Notes',
+    '采购编号':'Purchase ID', '采购明细编号':'Purchase Line ID', '采购人编号':'Buyer Member ID', '品目编号':'Item Type ID',
+    '购置或登记日期':'Acquired or Registered On', '报销编号':'Reimbursement ID', '提交时间':'Submitted At',
+    '审核成员编号':'Reviewer Member ID', '审核时间':'Reviewed At', '审核意见':'Review Notes', '发票编号':'Invoice ID',
+    '开票日期':'Invoice Date', '借领申请编号':'Loan or Supply Request ID', '借领明细编号':'Loan or Supply Item ID',
+    '出借社团编号':'Lending Club ID', '发放成员编号':'Issuer Member ID', '发放时间':'Issued At', '发放时状态':'Condition at Issue',
+    '验收成员编号':'Inspector Member ID', '归还验收状态':'Return Inspection Status', '归还申报状态':'Reported Return Condition',
+    '归还申报时间':'Return Reported At', '归还说明':'Return Notes', '归还验收时间':'Return Inspected At', '验收说明':'Inspection Notes',
+    '报损编号':'Damage Report ID', '报损成员编号':'Reporting Member ID', '报损原因':'Report Category',
+    '说明':'Description', '报损时间':'Reported At', '确认成员编号':'Confirming Member ID',
+    '维修工单编号':'Repair Order ID', '出售编号':'Sale ID', '出售时间':'Sold At',
+    '流水编号':'Transaction ID', '入账时间':'Posted At', '记账用户编号':'Recorded by User ID',
+    '借用中':'On Loan', '已退回':'Returned for Revision', '完好':'Intact', '学校拨款':'School Funding',
+    '活动收入':'Activity Income', '出售收入':'Sale Income', '采购支出':'Purchase Expense', '活动支出':'Activity Expense',
+    '操作成功。':'Saved successfully.', '已提交。':'Submitted.', '操作失败，请重试。':'The operation failed. Try again.',
+    '请检查：':'Check this field: ', '只有系统管理员可以访问这个页面。':'Only system administrators can access this page.',
+    '账号服务暂不可用。':'The account service is unavailable.', '请先登录。':'Sign in to continue.',
+    '管理服务暂不可用，请稍后重试。':'Administration is temporarily unavailable. Try again later.',
+    '你没有权限执行这个操作。':'You do not have permission for this action.',
+    '会话已更新，请刷新页面后重试。':'Your session changed. Refresh the page and try again.',
+    '社团编号应为两个英文字母加四位数字，例如 AB0012。':'Use two letters and four digits for the club ID, such as AB0012.',
+    '社团名称应为 1 至 100 个字符。':'Enter a club name of 1 to 100 characters.', '这个社团编号已经存在。':'This club ID already exists.',
+    '找不到该社团。':'Club not found.', '找不到这条成员记录。':'Member not found.', '用户编号无效。':'Invalid user ID.',
+    '请输入有效的注册邮箱。':'Enter a valid registered email.', '请选择有效的成员角色。':'Select a valid member role.',
+    '没有找到使用此邮箱注册的用户。':'No account is registered with this email.', '该用户已经是本社团成员。':'This user is already a member of the club.',
+    '该成员关联了历史业务记录，不能直接移除。':'This member has linked historical records and cannot be removed.',
+    '找不到这个业务数据表。':'Business table not found.', '发票编号无效。':'Invalid invoice ID.',
+    '找不到这个操作。':'Action not found.', '不支持该请求方法。':'Request method not supported.',
+    '请求格式无效。':'Invalid request format.', '请求内容无效。':'Invalid request data.', '搜索词过长。':'The search term is too long.',
+  });
   const roles = {
     member: '普通成员', leader: '社长', inventory: '物资负责人', finance: '财务负责人',
   };
@@ -17,17 +64,38 @@
     planned_return_at: '计划归还时间', storage_location: '存放位置', invoice_id: '发票编号',
     invoice_number: '发票号码', item_name: '物品名称', item_type_id: '品目编号',
     requester_member_id: '申请成员编号', lending_club_id: '出借社团编号',
+    category:'类别', consumption_type:'消耗属性', unit_of_measure:'计量单位', specification:'规格',
+    approver_member_id:'审批成员编号', decided_at:'审批时间', approval_notes:'审批意见',
+    purchase_id:'采购编号', purchased_on:'采购日期', buyer_member_id:'采购人编号',
+    purchase_line_id:'采购明细编号', quantity:'数量', unit_price:'单价', acquired_or_registered_on:'购置或登记日期',
+    reimbursement_id:'报销编号', submitted_at:'提交时间', reviewer_member_id:'审核成员编号', reviewed_at:'审核时间',
+    review_notes:'审核意见', invoiced_on:'开票日期', loan_item_id:'借领明细编号', issuer_member_id:'发放成员编号',
+    issued_at:'发放时间', condition_at_issue:'发放时状态', returned_at:'实际归还时间', inspector_member_id:'验收成员编号',
+    return_inspection_status:'归还验收状态', reported_return_condition:'归还申报状态', return_reported_at:'归还申报时间',
+    return_notes:'归还说明', return_inspected_at:'归还验收时间', return_inspection_notes:'验收说明',
+    damage_report_id:'报损编号', reporter_member_id:'报损成员编号', reason_category:'报损原因', description:'说明',
+    reported_at:'报损时间', confirmer_member_id:'确认成员编号', confirmed_at:'确认时间',
+    maintenance_order_id:'维修工单编号', fault_description:'故障描述', completed_at:'完成时间', repair_result:'维修结果',
+    sale_id:'出售编号', sold_at:'出售时间', buyer_notes:'买方备注',
+    fund_transaction_id:'流水编号', posted_at:'入账时间', recorded_by_user_id:'记账用户编号',
   };
   const statusLabels = {
     available:'可借', available_for_issue:'可领用', on_loan:'借用中', issued:'已发放',
     pending:'待处理', approved:'已通过', rejected:'已驳回', pending_review:'待审核',
     pending_payment:'待付款', paid:'已付款', under_repair:'维修中', sold:'已出售',
     returned_for_revision:'已退回', written_off:'已报损', repaired:'已修复', loan:'借用', issue:'领用',
+    intact:'完好', damaged:'损坏', lost:'丢失', damage:'损坏', loss:'丢失', in_progress:'维修中', unrepairable:'损坏不可维修',
+    consumable:'消耗品', non_consumable:'非消耗品',
+    school_funding:'学校拨款', activity_income:'活动收入', sale_income:'出售收入', purchase_expense:'采购支出',
+    repair_expense:'维修支出', activity_expense:'活动支出',
   };
+  const enumFields=new Set(['request_type','status','approval_status','return_inspection_status','reported_return_condition','reason_category','consumption_type']);
 
-  function displayValue(key, value) {
-    if (['request_type','status','approval_status'].includes(key)) return statusLabels[value] || value;
-    return value;
+  function displayValue(dataset, key, value) {
+    if (enumFields.has(key) || (key==='category' && dataset==='club_fund_transactions')) {
+      if (Object.hasOwn(statusLabels,value)) return statusLabels[value];
+    }
+    return typeof value==='string' ? originalText(value) : value;
   }
 
   let session;
@@ -51,6 +119,11 @@
     if (options.className) node.className = options.className;
     if (options.text !== undefined) node.textContent = options.text;
     return node;
+  }
+  function originalText(text) {
+    const span=el('span',{text});
+    span.dataset.i18nIgnore='';
+    return span;
   }
 
   function button(text, handler, style='btn-outline-primary') {
@@ -258,10 +331,9 @@
       const heading = el('h3', {className:'h4', text:'记录明细'});
       const values = el('dl', {className:'row mb-0'});
       for (const [key, value] of Object.entries(record)) {
-        values.append(
-          el('dt',{className:'col-sm-4',text:labels[key] || key}),
-          el('dd',{className:'col-sm-8 text-break',text:displayValue(key,value) ?? '—'})
-        );
+        const valueCell=el('dd',{className:'col-sm-8 text-break'});
+        valueCell.append(displayValue(input.value,key,value) ?? '—');
+        values.append(el('dt',{className:'col-sm-4',text:labels[key] || key}),valueCell);
       }
       detail.replaceChildren(heading, values);
       if (input.value === 'reimbursement_invoices') {
@@ -279,7 +351,7 @@
       detail.hidden = true;
       const keys = Object.keys(records[0] || {}).slice(0, 6);
       return table([...keys.map(key=>labels[key] || key),''],records.map(record=>[
-        ...keys.map(key=>displayValue(key,record[key])), button('查看',()=>showRecord(record)),
+        ...keys.map(key=>displayValue(input.value,key,record[key])), button('查看',()=>showRecord(record)),
       ]));
     });
     function selectDataset(key) {
@@ -308,7 +380,9 @@
 
     function removeMember(member) {
       const warning = el('div', {className:'alert alert-warning mt-3'});
-      warning.append(el('p', {text:'确认将 '+member.full_name+' 移出本社团？'}));
+      const message=el('p',{text:'确认移出本社团：'});
+      message.append(originalText(member.full_name));
+      warning.append(message);
       const cancel = button('取消',()=>warning.remove(),'btn-outline-secondary');
       const confirm = button('确认移除',async()=>{
         confirm.disabled = cancel.disabled = true;
@@ -333,7 +407,7 @@
         const headers = ['姓名','注册邮箱','角色'];
         if (systemAdmin) headers.push('操作');
         rows.replaceChildren(table(headers,data.rows.map(member=>{
-          const row = [member.full_name,member.email,roles[member.role]];
+          const row = [originalText(member.full_name),originalText(member.email),roles[member.role]];
           if (systemAdmin) {
             const actions = el('div',{className:'btn-list flex-nowrap'});
             actions.append(button('改角色',()=>{
@@ -376,7 +450,7 @@
       listing.body.replaceChildren(table(['编号','社团','成员数','操作'], data.clubs.map(club=>{
         const actions = el('div',{className:'btn-list flex-nowrap'});
         actions.append(button('管理成员',()=>openRoster(club.club_id)),link('查看工作台','workspace.html?'+new URLSearchParams({club:club.club_id})));
-        return [club.club_id,club.club_name,club.member_count,actions];
+        return [club.club_id,originalText(club.club_name),club.member_count,actions];
       })));
     }
     await reload();
@@ -397,7 +471,7 @@
     let q = '';
     const reload = paged(list, offset=>request('users',{q,offset}), rows=>table(
       ['编号','姓名','注册邮箱','系统角色'],
-      rows.map(user=>[user.user_id,user.full_name,user.email,Number(user.system_admin)?'系统管理员':'用户'])
+      rows.map(user=>[user.user_id,originalText(user.full_name),originalText(user.email),Number(user.system_admin)?'系统管理员':'用户'])
     ));
     search.addEventListener('submit',event=>{
       event.preventDefault();

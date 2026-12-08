@@ -84,7 +84,7 @@ function member_workspace_page(array $user, array $membership, string $page, boo
   <script defer src="<?= $asset('club-docx.js?v=20261119-notifications-18') ?>"></script>
   <script defer src="<?= $asset('club-forms.js?v=20261203-damage-return') ?>"></script>
   <link rel="stylesheet" href="<?= $asset('css/club-discovery.css?v=20261203-member-review') ?>">
-  <script defer src="<?= $asset('club-discovery.js?v=20261203-member-review') ?>"></script>
+  <script defer src="<?= $asset('club-discovery.js?v=20261208-admin-language') ?>"></script>
   <script defer src="<?= $asset('workspace-motion.js?v=20261124-merged') ?>"></script>
   <link rel="stylesheet" href="<?= $asset('css/site-muted.css?v=20261127-r2') ?>">
 </head>

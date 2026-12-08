@@ -6,16 +6,29 @@
   <title>系统管理 · 社团资产与经费</title>
   <link rel="stylesheet" href="assets/css/tabler.min.css">
   <script defer src="assets/club-i18n.js?v=20261120-admin"></script>
+  <script defer src="assets/club-management.js?v=20261208-admin-language"></script>
+  <script defer src="assets/project-ui.js?v=20261123-member-links"></script>
   <script defer src="assets/club-auth.js?v=20261125-two-cover-types"></script>
-  <script defer src="assets/club-management.js?v=20261120-admin"></script>
-<link rel="stylesheet" href="assets/css/club-discovery.css?v=20261203-member-review"><script defer src="assets/club-discovery.js?v=20261203-member-review"></script><link rel="stylesheet" href="assets/css/site-muted.css?v=20261127-r2"></head>
+  <link rel="stylesheet" href="assets/css/club-discovery.css?v=20261203-member-review">
+  <script defer src="assets/club-discovery.js?v=20261208-admin-language"></script>
+  <link rel="stylesheet" href="assets/css/site-muted.css?v=20261127-r2">
+</head>
 <body class="site-muted">
   <div class="page">
     <header class="navbar navbar-expand-md" data-bs-theme="dark">
       <div class="container-xl">
         <a class="navbar-brand" href="admin.html"><img src="assets/club-mark.png?v=20261127-brand" width="36" height="36" class="me-2" alt="" aria-hidden="true"><span>社团资产与经费</span></a>
         <div class="navbar-nav flex-row align-items-center gap-3 ms-auto">
-          <span data-account-name></span>
+          <span data-account-name data-i18n-ignore></span>
+          <div class="nav-item dropdown">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-menu aria-expanded="false" aria-label="切换语言" title="切换语言">
+              <span data-language-label>中文</span>
+            </button>
+            <div class="dropdown-menu dropdown-menu-end">
+              <button type="button" class="dropdown-item" data-language="zh">中文</button>
+              <button type="button" class="dropdown-item" data-language="en">English</button>
+            </div>
+          </div>
           <a class="btn btn-outline-secondary btn-sm" href="my-clubs.html">我的社团</a>
           <a class="btn btn-outline-secondary btn-sm" href="index.html" data-logout>退出登录</a>
         </div>
