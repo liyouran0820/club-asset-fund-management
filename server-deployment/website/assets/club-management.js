@@ -481,18 +481,31 @@
     void reload();
   }
 
-  async function adminHome() {
+  function adminHome(authorized) {
     let generation = 0;
-    const tabs = [...page.querySelectorAll('[data-admin-tab]')];
+    const tabs = [...page.querySelectorAll('[data-admin-tab],[data-join-nav]')];
+    function selectTab(selected) {
+      for (const tab of tabs) {
+        const active = (tab.dataset.adminTab || 'members') === selected;
+        tab.classList.toggle('active',active);
+        if (active) tab.setAttribute('aria-current','page');
+        else tab.removeAttribute('aria-current');
+      }
+      content.hidden = selected === 'members';
+    }
     async function open(selected) {
       const current = ++generation;
-      for (const tab of tabs) {
-        tab.classList.toggle('active',tab.dataset.adminTab === selected);
-        tab.setAttribute('aria-current',tab.dataset.adminTab === selected?'page':'false');
+      selectTab(selected);
+      const address = new URL(location.href);
+      if (address.searchParams.has('section')) {
+        address.searchParams.delete('section');
+        history.replaceState(null,'',address);
       }
-      feedback(error,'');
+      page.querySelector('[data-admin-members-panel]')?.remove();
       content.replaceChildren();
       try {
+        if (!await authorized || generation !== current) return;
+        feedback(error,'');
         if (selected === 'clubs') await renderClubs();
         if (selected === 'users') renderUsers();
         if (selected === 'records') {
@@ -503,8 +516,11 @@
         if (generation === current) feedback(error,failure.message);
       }
     }
-    tabs.forEach(tab=>tab.addEventListener('click',()=>open(tab.dataset.adminTab)));
-    await open('clubs');
+    for (const tab of tabs) {
+      if (tab.dataset.adminTab) tab.addEventListener('click',()=>void open(tab.dataset.adminTab));
+    }
+    if (new URLSearchParams(location.search).get('section') === 'members') selectTab('members');
+    else void open('clubs');
   }
 
   async function workspaceHome() {
@@ -559,15 +575,17 @@
   }
 
   const auth = new URL('api/auth.php?action=me',app);
-  fetch(auth,{cache:'no-store'}).then(async response=>{
+  const isAdmin = page.dataset.management === 'admin';
+  const authorized = fetch(auth,{cache:'no-store'}).then(async response=>{
     session = await response.json();
     if (!response.ok) throw Error(session.error || '账号服务暂不可用。');
-    if (!session.user) return;
-    if (page.dataset.management === 'admin') {
-      if (!session.systemAdmin) throw Error('只有系统管理员可以访问这个页面。');
-      await adminHome();
-    } else {
-      await workspaceHome();
-    }
-  }).catch(failure=>feedback(error,failure.message));
+    if (!session.user) return false;
+    if (isAdmin && !session.systemAdmin) throw Error('只有系统管理员可以访问这个页面。');
+    return true;
+  }).catch(failure=>{
+    feedback(error,failure.message);
+    return false;
+  });
+  if (isAdmin) adminHome(authorized);
+  else authorized.then(ready=>{if (ready) return workspaceHome();}).catch(failure=>feedback(error,failure.message));
 })();

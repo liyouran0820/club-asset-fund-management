@@ -121,6 +121,9 @@
     '驳回理由':'Rejection Reason',
     '申报归还状态':'Declare Return Condition',
     '物品状态':'Item Condition',
+    '确认归还':'Confirm Return',
+    '归还结论':'Return Outcome',
+    '归还时确认为完好，关闭待确认报损':'Returned intact. The pending damage report was closed.',
     '请选择归还状态。':'Select the return condition.',
     '请选择问题类型。':'Select the issue type.',
     '本社团暂无可报损物品':'No reportable items in this club',
@@ -172,7 +175,9 @@
     '更换物品':'Change Item',
     '返回表单':'Back to Form',
     '归还日期':'Return Date',
-    '归还时段':'Return Time',
+    '归还时段':'Return Time Window',
+    '预计归还时间':'Estimated Return Time',
+    '所选归还时段已结束，请重新选择。':'The selected return window has ended. Choose another window.',
     '请选择归还时段':'Select a return time',
     '请先选择归还日期。':'Choose a return date first.',
     '请选择归还日期。':'Choose a return date.',
@@ -260,6 +265,13 @@
       void fetchInventoryFirstPage(section).catch(()=>{});
     }
   }
+  const canSeeArchive=['leader','inventory'].includes(role);
+  function catalogQuery() {
+    const params=new URLSearchParams(location.search);
+    const section=params.get('catalog');
+    if (section==='sold' || (canSeeArchive && section==='archive')) params.delete('status');
+    return params;
+  }
   function catalogFirstPage(params) {
     if (['asset','q','kind','status','offset'].some(key=>params.has(key))) return null;
     const section=params.get('catalog') || 'own';
@@ -346,7 +358,7 @@
   }
   async function loadDatabaseInventory(documentsReady) {
     const filters={};
-    const params=new URLSearchParams(location.search);
+    const params=catalogQuery();
     const stateFilter=params.get('status');
     for (const key of ['catalog','asset','q','kind','status','offset']) {
       if (params.has(key) && !(stateFilter && (key==='offset' || (key==='status' && stateFilter!=='sold')))) filters[key]=params.get(key);
@@ -723,9 +735,20 @@
     hour:'2-digit',minute:'2-digit',hourCycle:'h23'
   });
   const loanNow = () => loanClock.format().replace(' ','T');
-  function displayPlannedReturn(value) {
-    const parts=/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2})(?::\d{2})?$/.exec(value);
-    return parts ? `${parts[1]} 年 ${parts[2]} 月 ${parts[3]} 日 ${parts[4]}` : displayTime(value);
+  const returnWindows=[['08:00','12:00'],['12:00','17:00'],['17:00','22:00']];
+  function returnWindowLabel(start,cutoff) {
+    const lastHour=String(Number(cutoff.slice(0,2))-1).padStart(2,'0');
+    return `${start}–${lastHour}:59`;
+  }
+  const plannedReturnPattern=/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?$/;
+  function displayPlannedReturn(record) {
+    const value=rowValue(record,'计划归还时间');
+    const parts=plannedReturnPattern.exec(value);
+    if (!parts) return displayTime(value);
+    const [,date,end]=parts;
+    const [year,month,day]=date.split('-');
+    const time=record.plannedReturnStart ? returnWindowLabel(record.plannedReturnStart,end) : end;
+    return `${year} 年 ${month} 月 ${day} 日 ${time}`;
   }
   function approvedRequests() {
     const registered = new Set(records.filter(r=>r.type==='purchase').map(r=>r.requestId));
@@ -776,6 +799,7 @@
     return box;
   }
   const returnConditions={intact:'完好',damaged:'损坏',lost:'丢失'};
+  const returnStatuses={intact:'已归还',damaged:'已归还 · 损坏',lost:'丢失'};
   function stockPickerField() {
     const input=create('input');
     input.type='hidden';
@@ -931,20 +955,19 @@
     const slotGrid=create('div','loan-return-slots');
     const timeHint=create('p','text-secondary mb-0','请先选择归还日期。');
     timeHint.setAttribute('aria-live','polite');
-    const saved=/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?$/.exec(value || '');
+    const saved=plannedReturnPattern.exec(value || '');
     const date=calendarField('归还日期',saved?.[1],()=>{
       const now=loanNow(), day=now.slice(0,10);
-      return now.slice(11)>='23:30' ? isoDate(shiftCalendarDay(day,1)) : day;
+      return now.slice(11)>=returnWindows.at(-1)[1] ? isoDate(shiftCalendarDay(day,1)) : day;
     });
     timeBox.append(timeHint,slotGrid);
     layout.append(date.box,timeBox);
     const combined=create('input');
     combined.type='hidden';
     box.append(layout,combined);
-    const slots=Array.from({length:48},(_,index)=>{
-      const time=String(Math.floor(index/2)).padStart(2,'0')+(index%2?':30':':00');
-      const button=action(time,'loan-return-pick');
-      button.value=time;
+    const slots=returnWindows.map(([start,end])=>{
+      const button=action(returnWindowLabel(start,end),'loan-return-pick');
+      button.value=end;
       slotGrid.append(button);
       return button;
     });
@@ -980,7 +1003,7 @@
       refreshSlots();
       if (combined.value) return true;
       const selectedDay=date.input.value;
-      message.textContent=wasSelected?'计划归还时间必须晚于当前时间。'
+      message.textContent=wasSelected?'所选归还时段已结束，请重新选择。'
         :selectedDay?'请选择归还时段。':'请选择归还日期。';
       message.hidden=false;
       if (selectedDay) slots.find(button=>!button.disabled)?.focus();
@@ -1009,8 +1032,13 @@
   }
   const recordStatus=record=>record.status || (isLoan(record) || record.type==='purchase-request'?'待审批':record.type==='reimburse'?'待审核':'已登记');
   const ownsRecord=record=>isActor(record) && record.club===club;
-  const canReportReturn=record=>record.type==='borrow' && record.document==='execution' &&
-    ownsRecord(record) && ['已发放','已报损待确认'].includes(recordStatus(record)) && !record.returnedAtIso && !record.returnedAt;
+  const isBorrowOrder=record=>record.type==='borrow' && record.document==='execution';
+  const isOwnOutstandingLoan=record=>isBorrowOrder(record) && ownsRecord(record) && !record.returnedAtIso && !record.returnedAt;
+  const canReportReturn=record=>isOwnOutstandingLoan(record) && ['已发放','已报损待确认'].includes(recordStatus(record));
+  const canReturnDirectly=record=>role==='inventory' && (record.lender || record.club)===club &&
+    isOwnOutstandingLoan(record) && ['已发放','已报损待确认','待归还验收'].includes(recordStatus(record));
+  const canInspectReturn=record=>role==='inventory' && isBorrowOrder(record) && (record.lender || record.club)===club &&
+    recordStatus(record)==='待归还验收' && !canReturnDirectly(record);
   const hasOpenLoan=asset=>records.some(loan=>loan.type==='borrow' && loan.document==='execution' && assetOf(loan)===asset &&
     (loan.status==='待归还验收' || (['已发放','已报损待确认'].includes(loan.status) && !loan.returnedAtIso && !loan.returnedAt)));
   const isApplication=record=>(isLoan(record) && record.document==='application') || ['purchase-request','reimburse'].includes(record.type);
@@ -1039,7 +1067,7 @@
           (record.type==='purchase-request' && record.club===club)))add(record,'审批申请');
       if(role==='inventory') {
         if(isLoan(record) && record.document==='execution' && lender && record.status==='待发放')add(record,'确认发放');
-        if(record.type==='borrow' && record.document==='execution' && lender && record.status==='待归还验收')add(record,'归还验收');
+        if(canInspectReturn(record))add(record,'归还验收');
         if(record.type==='damage' && record.club===club && ['待处理','已报损待确认'].includes(record.status))add(record,'处理报损');
         if(record.type==='repair' && record.club===club && record.status==='维修中')add(record,'登记维修结果');
       }
@@ -1048,7 +1076,8 @@
         if(record.status==='待付款')add(record,'确认付款');
       }
       if(!own || !canViewRecord(record))continue;
-      if(canReportReturn(record))add(record,'申请归还');
+      if(canReturnDirectly(record))add(record,'直接归还');
+      else if(canReportReturn(record))add(record,'申请归还');
       if(record.type==='purchase-request' && role!=='leader' && record.status==='已通过' && !records.some(order=>order.type==='purchase' && order.requestId===record.id)) {
         const query=new URLSearchParams(location.search);query.delete('document');query.set('create','purchase');query.set('request',record.id);add(record,'实际采购登记',workspaceHref('purchase',query));
       }
@@ -1061,13 +1090,6 @@
       add({id:'JOIN-'+application.application_id,type:'join',actor:application.full_name,status:'待审批',rows:[]},'审核入社申请',workspaceHref('members',query));
     }
     return tasks;
-  }
-  function overdueLoans() {
-    return records.filter(record=>{
-      if(record.type!=='borrow' || record.document!=='execution' || record.status!=='已发放' || record.returnedAtIso || record.returnedAt)return false;
-      const due=dateTime(rowValue(record,'计划归还时间'));
-      return due && due.getTime()<Date.now() && ((isActor(record) && record.club===club && canViewRecord(record)) || (role==='inventory' && (record.lender || record.club)===club));
-    });
   }
   function updateTitle(event) {
     if(['borrow','issue'].includes(event.type)) {
@@ -1115,20 +1137,19 @@
     state.states=latest;state.messages=state.messages.slice(-60);
     if(markRead || bell.getAttribute('aria-expanded')==='true')for(const message of state.messages)message.read=true;
     persistInbox(state);
-    const tasks=currentTodoActions(),overdue=overdueLoans(),unread=state.messages.filter(message=>!message.read).length;
-    dot.hidden=tasks.length===0 && overdue.length===0 && unread===0;
-    bell.dataset.todoCount=String(tasks.length);bell.dataset.unreadCount=String(unread);bell.dataset.overdueCount=String(overdue.length);
+    const tasks=currentTodoActions(),unread=state.messages.filter(message=>!message.read).length;
+    dot.hidden=tasks.length===0 && unread===0;
+    bell.dataset.todoCount=String(tasks.length);bell.dataset.unreadCount=String(unread);
     menu.style.width='min(27rem, calc(100vw - 16px))';menu.replaceChildren(create('h6','dropdown-header','消息通知'));
     const content=create('div','overflow-auto');content.style.maxHeight='min(60vh, 34rem)';
     const title=create('div','px-3 py-2 fw-medium border-bottom','你有 '+tasks.length+' 条待办事项');content.append(title);
-    const row=(heading,detail,danger=false)=>{
-      const item=create('div','dropdown-item-text text-wrap py-2 border-bottom');item.append(create('div',danger?'fw-medium text-red':'fw-medium',heading),create('div','text-secondary text-break',detail));content.append(item);
+    const row=(heading,detail)=>{
+      const item=create('div','dropdown-item-text text-wrap py-2 border-bottom');item.append(create('div','fw-medium',heading),create('div','text-secondary text-break',detail));content.append(item);
     };
     const stockById=new Map(inventory().map(item=>[item.id,item]));
     for(const task of tasks){const item=stockById.get(assetOf(task.record));row(task.label,task.record.id+(item?' · '+item.name:'')+' · '+task.record.actor);}
-    if(overdue.length){content.append(create('div','dropdown-header text-red','逾期未归还 ('+overdue.length+')'));for(const loan of overdue){const item=stockById.get(assetOf(loan));row(loan.id+(item?' · '+item.name:''),'借用人：'+loan.actor+' · 计划归还时间：'+displayPlannedReturn(rowValue(loan,'计划归还时间')),true);}}
     if(state.messages.length){content.append(create('div','dropdown-header','单据状态消息'));for(const message of state.messages.toReversed()){const item=stockById.get(message.asset);row(message.title,message.recordId+(item?' · '+item.name:''));}}
-    if(!tasks.length && !overdue.length && !state.messages.length)content.append(create('div','dropdown-item-text text-secondary py-3','暂无新消息'));
+    if(!tasks.length && !state.messages.length)content.append(create('div','dropdown-item-text text-secondary py-3','暂无新消息'));
     menu.append(content);
     if(!bell.dataset.notificationBound){bell.dataset.notificationBound='1';bell.addEventListener('click',()=>{if(bell.getAttribute('aria-expanded')!=='true')renderNotifications(true);});}
   }
@@ -1156,7 +1177,7 @@
     const loanApps=records.filter(r=>isLoan(r) && (r.lender || r.club)===club && isPendingApplication(r));
     const purchaseApps=clubRecords.filter(r=>r.type==='purchase-request' && isPendingApplication(r));
     const handovers=records.filter(r=>isLoan(r) && r.document==='execution' && (r.lender || r.club)===club && r.status==='待发放');
-    const inspections=records.filter(r=>r.type==='borrow' && r.document==='execution' && (r.lender || r.club)===club && r.status==='待归还验收');
+    const inspections=records.filter(canInspectReturn);
     const damages=clubRecords.filter(r=>r.type==='damage' && ['待处理','已报损待确认'].includes(r.status));
     const repairs=clubRecords.filter(r=>r.type==='repair' && r.status==='维修中');
     const reviews=clubRecords.filter(r=>r.type==='reimburse' && isPendingApplication(r)),payments=clubRecords.filter(r=>r.type==='reimburse' && r.status==='待付款');
@@ -1390,13 +1411,13 @@
         recordList.replaceChildren(create('p',inventoryError?'alert alert-danger':'text-secondary',inventoryError || '正在读取物品目录…'));
         return;
       }
-      const query=new URLSearchParams(location.search);
+      const query=catalogQuery();
       const cross=query.get('catalog')==='cross';
-      const canSeeArchive=['leader','inventory'].includes(role);
       const archive=canSeeArchive && query.get('catalog')==='archive';
       const sold=query.get('catalog')==='sold';
+      const showStatusFilter=!sold && !archive;
       const stateChoices=[['available','可用'],['unavailable','不可用']];
-      if (canSeeArchive && !cross) {
+      if (showStatusFilter && canSeeArchive && !cross) {
         stateChoices.push(...(sharedCatalog
           ? Object.entries(databaseStatuses).map(([key,label])=>[key==='available'?'available_only':key,label])
           : ['可借','可领用','已发放','待归还验收','已报损待确认','维修中','已损坏','已丢失','已领用','已出售'].map(state=>[state,state])));
@@ -1437,14 +1458,21 @@
           const [searchBox,searchInput]=field('搜索物品','search');searchInput.required=false;searchInput.value=search;searchInput.placeholder='名称或资产编号';
           if (sharedCatalog) searchInput.maxLength=150;
           const [kindBox,kindInput]=field('消耗属性','kind',[['非消耗品','非消耗品'],['消耗品','消耗品']]);kindInput.required=false;kindInput.options[0].text='全部类型';kindInput.value=kindFilter;
-          const [stateBox,stateInput]=field('状态','direction',stateChoices);stateInput.required=false;stateInput.options[0].text='全部状态';stateInput.value=stateFilter;
-          for(const [box,size] of [[searchBox,'col-md-4'],[kindBox,'col-md-3'],[stateBox,'col-md-3']]){box.classList.add(size,'mb-0');box.classList.remove('mb-3');}
+          const filterFields=[[searchBox,showStatusFilter?'col-md-4':'col-md-6'],[kindBox,showStatusFilter?'col-md-3':'col-md-4']];
+          let stateInput;
+          if (showStatusFilter) {
+            const [box,input]=field('状态','direction',stateChoices);
+            input.required=false;input.options[0].text='全部状态';input.value=stateFilter;
+            stateInput=input;
+            filterFields.push([box,'col-md-3']);
+          }
+          for(const [box,size] of filterFields){box.classList.add(size,'mb-0');box.classList.remove('mb-3');filtersForm.append(box);}
           const controls=create('div','col-md-2 d-flex gap-2');const apply=create('button','btn btn-primary','筛选');apply.type='submit';
           const reset=create('a','btn btn-outline-secondary','重置');const resetQuery=new URLSearchParams(query);for(const key of ['q','kind','status','asset','offset'])resetQuery.delete(key);reset.href=workspaceHref('assets',resetQuery);
-          controls.append(apply,reset);filtersForm.append(searchBox,kindBox,stateBox,controls);grid.append(filtersForm);
+          controls.append(apply,reset);filtersForm.append(controls);grid.append(filtersForm);
           filtersForm.addEventListener('submit',event=>{
             event.preventDefault();const params=new URLSearchParams(location.search);params.delete('asset');params.delete('offset');
-            for(const [key,value] of [['q',searchInput.value.trim()],['kind',kindInput.value],['status',stateInput.value]]){if(value)params.set(key,value);else params.delete(key);}
+            for(const [key,value] of [['q',searchInput.value.trim()],['kind',kindInput.value],['status',stateInput?.value]]){if(value)params.set(key,value);else params.delete(key);}
             location.href=workspaceHref('assets',params);
           });
         }
@@ -1464,8 +1492,8 @@
       for(const item of visible) {
         const line=create('tr'),nameCell=create('td');
         const link=create('a','fw-medium',item.name);
-        const query=new URLSearchParams(location.search);query.set('asset',item.id);
-        link.href=workspaceHref('assets',query);
+        const params=new URLSearchParams(query);params.set('asset',item.id);
+        link.href=workspaceHref('assets',params);
         const available=['可借','可领用'].includes(item.status);
         const simplified=role==='member' || (!['leader','inventory'].includes(role) && ['已损坏','已丢失','已出售','已报废'].includes(item.status));
         const status=item.status==='已出售' ? (['leader','inventory'].includes(role)?'已出售':'不可用') : simplified ? (available?'可用':'不可用') : item.status;
@@ -1655,10 +1683,10 @@
         }
       }
       const row = create('tr');
-      const shownValue=label==='计划归还时间' ? displayPlannedReturn(value) : label==='出售时间' ? displayTime(value) : value;
+      const shownValue=label==='计划归还时间' ? displayPlannedReturn(record) : label==='出售时间' ? displayTime(value) : value;
       const valueCell=create('td','',shownValue || '—');
       if (freeTextFields.has(label)) valueCell.dataset.i18nIgnore='';
-      row.append(create('th','',label),valueCell); rows.append(row);
+      row.append(create('th','',label==='计划归还时间'?'预计归还时间':label),valueCell); rows.append(row);
       if (label==='资产编号' && !rowValue(record,'物品名称')) {
         const name=inventory().find(item=>item.id===value)?.name;
         if (name) {
@@ -1706,11 +1734,9 @@
       const next=[];
       if (record.document==='application' && role==='leader' && lender===club && status==='待审批') next.push(['通过','已通过'],['驳回','已驳回']);
       if (record.document==='execution' && role==='inventory' && lender===club && status==='待发放') next.push(['确认发放',record.type==='issue'?'已领用':'已发放']);
-      if (canReportReturn(record)) next.push(['申请归还','待归还验收']);
-      if (record.document==='execution' && record.type==='borrow' && role==='inventory' && lender===club &&
-          status==='待归还验收') {
-        next.push(['验收归还','inspect-return']);
-      }
+      if (canReturnDirectly(record)) next.push(['直接归还','direct-return']);
+      else if (canReportReturn(record)) next.push(['申请归还','待归还验收']);
+      if (canInspectReturn(record)) next.push(['验收归还','inspect-return']);
       if (record.inspector) body.append(create('p','text-secondary','归还验收人：'+record.inspector));
       for (const [label,nextValue] of next) {
         const button=action(label,'btn btn-outline-primary me-2 d-print-none');
@@ -1728,7 +1754,7 @@
           if (record.document==='application' && value==='已通过') {
             const result=await confirmDetails('确认生成借领单',[
               ...details,['提交人',record.actor],['用途',rowValue(record,'用途')],
-              ...(record.type==='borrow'?[['计划归还时间',displayPlannedReturn(rowValue(record,'计划归还时间'))]]:[])
+              ...(record.type==='borrow'?[['预计归还时间',displayPlannedReturn(record)]]:[])
             ],{submit:()=>withLatestRecords(async()=>{
               const current=records.find(r=>r.id===record.id);
               if (!current || recordStatus(current)!==status) return false;
@@ -1746,12 +1772,17 @@
             return;
           }
           let returnReport,returnInspection;
-          if(value==='待归还验收') {
-            returnReport=await confirmDetails('申报归还状态',details,{conditionLabel:'物品状态',reasonLabel:'归还说明（可选）'});if(!returnReport)return;
+          const directReturn=value==='direct-return';
+          if(value==='待归还验收' || directReturn) {
+            returnReport=await confirmDetails(directReturn?'直接归还':'申报归还状态',details,{
+              button:directReturn?'确认归还':'确认提交',conditionLabel:'物品状态',reasonLabel:'归还说明（可选）'
+            });
+            if(!returnReport)return;
+            if(directReturn)value=returnStatuses[returnReport.condition];
           }
           if(value==='inspect-return') {
             returnInspection=await confirmDetails('验收归还',[...details,['成员申报状态',returnConditions[record.reportedReturnCondition]||'历史记录未申报']],{conditionLabel:'验收确认状态',reasonLabel:'验收说明（可选）'});if(!returnInspection)return;
-            value=({intact:'已归还',damaged:'已归还 · 损坏',lost:'丢失'})[returnInspection.condition];
+            value=returnStatuses[returnInspection.condition];
           }
           let rejectionReason;
           if(value==='已驳回') {
@@ -1759,7 +1790,7 @@
             if(!result)return;rejectionReason=result.reason;
           }
           const kind=value==='丢失'?'丢失':value==='已归还 · 损坏'?'损坏':null;
-          const reason=kind?(returnInspection.reason||record.returnNotes||('归还验收确认：'+kind)):null;
+          const reason=kind?((returnInspection || returnReport)?.reason||record.returnNotes||(directReturn?'归还确认：':'归还验收确认：')+kind):null;
           button.disabled=true;
           button.textContent='正在提交…';
           try {
@@ -1773,6 +1804,7 @@
               record=current;
               if(returnReport){record.reportedReturnCondition=returnReport.condition;record.returnNotes=returnReport.reason||'';record.rows.push(['归还申报状态',returnConditions[returnReport.condition]]);if(record.returnNotes)record.rows.push(['归还说明',record.returnNotes]);}
               if(returnInspection){record.confirmedReturnCondition=returnInspection.condition;record.returnInspectionNotes=returnInspection.reason||'';record.rows.push(['验收确认状态',returnConditions[returnInspection.condition]],['申报是否一致',record.reportedReturnCondition===returnInspection.condition?'一致':'已更正']);}
+              if (directReturn) record.directReturn=true;
               if (kind) record.damageId=recordDamage(record,kind,reason);
               if (returnInspection) record.inspector=actor;
               if (value.startsWith('已归还')) record.returnedAtIso=new Date().toISOString();
@@ -2317,11 +2349,15 @@
     });displayCard(editor);
   }
 
-  function openItemPicker(selected,loadItems,onReturn,{empty,noMatch}) {
+  function openItemPicker(selected,loadItems,onReturn,{empty,noMatch,showHeading=true}) {
     const picker=create('article','card card-lg mb-4 workspace-form-editor');
     picker.id='club-loan-picker';
-    const header=create('div','card-header');
-    header.append(create('h2','card-title','选择物品'));
+    const heading=create('h2',showHeading?'card-title':'visually-hidden','选择物品');
+    if (showHeading) {
+      const header=create('div','card-header');
+      header.append(heading);
+      picker.append(header);
+    } else picker.append(heading);
     const form=create('form');
     const body=create('div','card-body');
     const toolbar=create('div','loan-picker-toolbar mb-3');
@@ -2345,7 +2381,7 @@
     footer.append(previous,next);
     body.append(toolbar,note,list);
     form.append(body,footer);
-    picker.append(header,form);
+    picker.append(form);
 
     const limit=20;
     let request, keyword='', offset=0;
@@ -2450,7 +2486,7 @@
     if(type==='purchase')formContent.append(create('h3','h3 mb-3','采购信息'),fieldContainer);
     const inputs = definitions.map(([key,kind]) => {
       if(kind==='loan-return') {
-        const [box,input,validate]=loanReturnField(key,source && rowValue(source,key));
+        const [box,input,validate]=loanReturnField('预计归还时间',source && rowValue(source,key));
         loanReturnBox=box;
         validateLoanReturn=validate;
         fieldContainer.append(box);
@@ -2555,7 +2591,7 @@
         openItemPicker(stockInput.value,async (filters,signal)=>{
           const result=await fetchLoanOptions(loanType,{scope:loanScope,...filters},signal);
           return {items:stockItems(result),more:result.more};
-        },restoreItemForm,{empty:'该范围内没有可用物品',noMatch:'没有匹配的可用物品，请更换关键词。'});
+        },restoreItemForm,{empty:'该范围内没有可用物品',noMatch:'没有匹配的可用物品，请更换关键词。',showHeading:false});
       });
       scopeBox.addEventListener('change',()=>{
         request?.abort();
@@ -2708,7 +2744,7 @@
       function prepareRecord(allocateStock=false) {
         const type=submittedType;
         if (type==='borrow' && values.get('计划归还时间')<=loanNow()) {
-          throw Error('计划归还时间必须晚于当前时间。');
+          throw Error('所选归还时段已结束，请重新选择。');
         }
         if(type==='fund'&&['采购支出','采购报销'].includes(values.get('收支类别')?.trim())){
           throw Error('采购报销请在对应报销单确认付款。');
@@ -2770,6 +2806,10 @@
           throw Error('该采购单已有报销单，或已不可用。');
         }
         const draft={actor,actorId,club,type,order,requestId,units,total,lines,lineIndex,stock,asset,lender,rows};
+        if (type==='borrow') {
+          const end=values.get('计划归还时间').slice(11);
+          draft.plannedReturnStart=returnWindows.find(([,close])=>close===end)[0];
+        }
         if(type==='receipt'){draft.fullOrder=true;draft.receiptLines=lines;}
         if (type==='sale') {
           const saleTime=dateTime(values.get('出售时间'));

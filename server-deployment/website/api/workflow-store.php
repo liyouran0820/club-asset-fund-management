@@ -11,14 +11,18 @@ function wf_text(mixed $value,int $max=4000,bool $required=true): string {wf_nee
 function wf_money(mixed $value): string {$value=(string)$value;wf_need((bool)preg_match('/\A\d{1,10}(?:\.\d{1,2})?\z/',$value),'Invalid monetary amount.',422);return number_format((float)$value,2,'.','');}
 function wf_date(mixed $value): string {$value=wf_text($value,10);$date=DateTimeImmutable::createFromFormat('!Y-m-d',$value);wf_need($date&&$date->format('Y-m-d')===$value,'Invalid calendar date.',422);return $value;}
 function wf_time(mixed $value): string {$value=wf_text($value,40);try{$d=new DateTimeImmutable(str_replace('T',' ',$value));}catch(Throwable){wf_fail('Invalid date and time.');}return $d->format('Y-m-d H:i:s');}
-function wf_planned_return(mixed $value): string {
+function wf_planned_return(mixed $value,mixed $start=null): string {
  $value=str_replace('T',' ',wf_text($value,19));
- $error='请选择整点或半点作为计划归还时间。';
+ $error=$start===null?'请选择整点或半点作为计划归还时间。':'请选择归还时段。';
  wf_need((bool)preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:(?:00|30)(?::00)?\z/',$value),$error,422);
  $format=strlen($value)===16?'Y-m-d H:i':'Y-m-d H:i:s';
  $date=DateTimeImmutable::createFromFormat('!'.$format,$value);
  wf_need($date!==false && $date->format($format)===$value,$error,422);
- wf_need($date>new DateTimeImmutable(),'计划归还时间必须晚于当前时间。',422);
+ if($start!==null){
+  $starts=['12:00'=>'08:00','17:00'=>'12:00','22:00'=>'17:00'];
+  wf_need($start===($starts[$date->format('H:i')]??null),$error,422);
+ }
+ wf_need($date>new DateTimeImmutable(),$start===null?'计划归还时间必须晚于当前时间。':'所选归还时段已结束，请重新选择。',422);
  return $date->format('Y-m-d H:i:s');
 }
 function wf_id(array $record): string {$id=wf_text($record['id']??'',80);wf_need((bool)preg_match('/\A[A-Z0-9][A-Z0-9-]{1,79}\z/',$id),'Invalid document reference.',422);return $id;}
@@ -95,7 +99,7 @@ function wf_create(array $input,array $ctx,array $batch): array {
   $direct=in_array($ctx['role'],['leader','inventory'],true)&&$asset['club_id']===$ctx['club'];
   wf_need(($r['document']??'application')!=='execution'||$direct,'Cross-club requests require approval by the owning club.');
 
-  $purpose=wf_text(wf_row($r,'用途'));$planned=$type==='borrow'?wf_planned_return(wf_row($r,'计划归还时间')):null;
+  $purpose=wf_text(wf_row($r,'用途'));$planned=$type==='borrow'?wf_planned_return(wf_row($r,'计划归还时间'),$r['plannedReturnStart']??null):null;
   wf_query('INSERT INTO inventory_borrowing_and_issuance_requests(request_type,requester_member_id,lending_club_id,purpose,planned_return_at,approval_status,approver_member_id,decided_at) VALUES(?,?,?,?,?,?,?,CASE WHEN ?=1 THEN NOW() END)',[$type==='borrow'?'loan':'issue',$member,$asset['club_id'],$purpose,$planned,$direct?'approved':'pending',$direct?$member:null,(int)$direct]);$id=(int)db()->lastInsertId();
   wf_query('INSERT INTO inventory_borrowing_and_issuance_request_items(loan_request_id,asset_id,issuer_member_id,issued_at,condition_at_issue) VALUES(?,?,?,CASE WHEN ?=1 THEN NOW() END,?)',[$id,$asset['asset_id'],$direct?$member:null,(int)$direct,$direct&&$type==='borrow'?'Intact':null]);$r['_loanItemId']=(int)db()->lastInsertId();
   $r['asset']=$asset['asset_id'];$r['lender']=$asset['club_name'];$r['_ownerClubId']=$asset['club_id'];$r['direct']=$direct;$r['document']=$direct?'execution':'application';$r['status']=$direct?($type==='borrow'?'已发放':'已领用'):'待审批';
@@ -192,6 +196,17 @@ function wf_create(array $input,array $ctx,array $batch): array {
  return wf_store($r,$kind,$id,$ctx);
 }
 
+function wf_declare_return(array $record,array $input,int $itemId,string $condition): array {
+ $record['reportedReturnCondition']=$condition;
+ $record['returnNotes']=wf_text($input['returnNotes']??'',1000,false);
+ $record['returnReportedAt']=date(DATE_ATOM);
+ $record['rows']=array_values(array_filter($record['rows'],fn($row)=>!in_array($row[0],['归还申报状态','归还说明'],true)));
+ $record['rows'][]=['归还申报状态',['intact'=>'完好','damaged'=>'损坏','lost'=>'丢失'][$condition]];
+ if($record['returnNotes']!=='')$record['rows'][]=['归还说明',$record['returnNotes']];
+ wf_query("UPDATE inventory_borrowing_and_issuance_request_items SET return_inspection_status='pending',reported_return_condition=?,return_reported_at=NOW(),return_notes=? WHERE loan_item_id=?",[$condition,$record['returnNotes'],$itemId]);
+ return $record;
+}
+
 function wf_update(array $input,array $old,array $ctx): array {
  $r=$old;$next=wf_text($input['status']??wf_status($old),40);$previous=wf_status($old);$type=$old['type'];$id=$old['_entityId'];$member=$ctx['member_id'];
  if($next===$previous)return $old;
@@ -218,19 +233,19 @@ function wf_update(array $input,array $old,array $ctx): array {
    wf_need($item['issued_at']!==null&&$item['returned_at']===null,'Only an outstanding loan can be submitted for return.',409);
    $condition=$input['reportedReturnCondition']??'';
    wf_need(in_array($condition,['intact','damaged','lost'],true),'Choose intact, damaged or lost before submitting a return.',422);
-   $r['reportedReturnCondition']=$condition;
-   $r['returnNotes']=wf_text($input['returnNotes']??'',1000,false);
-   $r['returnReportedAt']=date(DATE_ATOM);
-   $r['rows']=array_values(array_filter($r['rows'],fn($row)=>!in_array($row[0],['归还申报状态','归还说明'],true)));
-   $r['rows'][]=['归还申报状态',['intact'=>'完好','damaged'=>'损坏','lost'=>'丢失'][$condition]];
-   if($r['returnNotes']!=='')$r['rows'][]=['归还说明',$r['returnNotes']];
-   wf_query("UPDATE inventory_borrowing_and_issuance_request_items SET return_inspection_status='pending',reported_return_condition=?,return_reported_at=NOW(),return_notes=? WHERE loan_item_id=?",[$condition,$r['returnNotes'],$item['loan_item_id']]);
+   $r=wf_declare_return($r,$input,(int)$item['loan_item_id'],$condition);
   }elseif($type==='borrow'&&in_array($previous,['已发放','待归还验收','已报损待确认','已损坏','丢失'],true)&&in_array($next,['已归还','已归还 · 损坏','已报损待确认','已损坏','丢失'],true)){
    wf_need($owner&&$ctx['role']==='inventory','Only the asset manager of the owning club can inspect a return.');
-   wf_need($previous==='待归还验收'&&$item['return_inspection_status']==='pending','A member return declaration is required before inspection.',409);
-   $condition=$input['confirmedReturnCondition']??'';
-   wf_need(in_array($condition,['intact','damaged','lost'],true),'Select the final inspected condition.',422);
-   wf_need($condition===($next==='已归还'?'intact':($next==='丢失'?'lost':'damaged')),'Inspection condition and action do not match.',422);
+   $direct=($input['directReturn']??false)===true;
+   if($direct){
+    wf_need($own,'Direct return is available for your own loans from this club.');
+    wf_need(in_array($previous,['已发放','已报损待确认','待归还验收'],true)&&$item['issued_at']!==null&&$item['returned_at']===null,'Only an outstanding loan can be submitted for return.',409);
+   }else{
+    wf_need($previous==='待归还验收'&&$item['return_inspection_status']==='pending','A member return declaration is required before inspection.',409);
+   }
+   $condition=$input[$direct?'reportedReturnCondition':'confirmedReturnCondition']??'';
+   wf_need(in_array($condition,['intact','damaged','lost'],true),$direct?'Choose intact, damaged or lost before submitting a return.':'Select the final inspected condition.',422);
+   wf_need($condition===($next==='已归还'?'intact':($next==='丢失'?'lost':'damaged')),'Return condition and action do not match.',422);
 
    if($condition!=='intact'){
     $report=wf_required(wf_text($input['damageId']??'',80));
@@ -239,22 +254,28 @@ function wf_update(array $input,array $old,array $ctx): array {
     $r['damageId']=$report['id'];
    }
 
-   $r['confirmedReturnCondition']=$condition;
-   $r['returnConditionCorrect']=$condition===$item['reported_return_condition'];
-   $r['returnVerifiedAt']=date(DATE_ATOM);
-   $r['returnInspectionNotes']=wf_text($input['returnInspectionNotes']??'',1000,false);
-   $r['inspector']=$ctx['user']['full_name'];
-   $r['rows']=array_values(array_filter($r['rows'],fn($row)=>!in_array($row[0],['验收确认状态','申报是否一致','验收说明'],true)));
-   $r['rows'][]=['验收确认状态',['intact'=>'完好','damaged'=>'损坏','lost'=>'丢失'][$condition]];
-   $r['rows'][]=['申报是否一致',$r['returnConditionCorrect']?'一致':'已更正'];
-   if($r['returnInspectionNotes']!=='')$r['rows'][]=['验收说明',$r['returnInspectionNotes']];
+   if($direct){
+    $r=wf_declare_return($r,$input,(int)$item['loan_item_id'],$condition);
+    $r['directReturn']=true;
+   }else{
+    $r['confirmedReturnCondition']=$condition;
+    $r['returnConditionCorrect']=$condition===$item['reported_return_condition'];
+    $r['returnVerifiedAt']=date(DATE_ATOM);
+    $r['returnInspectionNotes']=wf_text($input['returnInspectionNotes']??'',1000,false);
+    $r['inspector']=$ctx['user']['full_name'];
+    $r['rows']=array_values(array_filter($r['rows'],fn($row)=>!in_array($row[0],['验收确认状态','申报是否一致','验收说明'],true)));
+    $r['rows'][]=['验收确认状态',['intact'=>'完好','damaged'=>'损坏','lost'=>'丢失'][$condition]];
+    $r['rows'][]=['申报是否一致',$r['returnConditionCorrect']?'一致':'已更正'];
+    if($r['returnInspectionNotes']!=='')$r['rows'][]=['验收说明',$r['returnInspectionNotes']];
+   }
 
    if($condition==='intact'){
     if(!empty($old['damageId'])){
      $damage=wf_required($old['damageId']);
      if($damage['status']==='已报损待确认'){
       wf_query('UPDATE inventory_damage_and_loss_reports SET status=?,confirmer_member_id=?,confirmed_at=NOW() WHERE damage_report_id=?',['repaired',$member,$damage['_entityId']]);
-      $resolved=$damage;$resolved['status']='已修复';$resolved['rows'][]=['验收结论','验收确认为完好，关闭待确认报损'];
+      $resolved=$damage;$resolved['status']='已修复';
+      $resolved['rows'][]=$direct?['归还结论','归还时确认为完好，关闭待确认报损']:['验收结论','验收确认为完好，关闭待确认报损'];
       $damage=wf_store($resolved,$damage['_entityKind'],$damage['_entityId'],$ctx,$damage);
      }
      wf_need($damage['status']==='已修复','Resolve the damage report before marking the item intact.',409);
@@ -264,8 +285,8 @@ function wf_update(array $input,array $old,array $ctx): array {
     $next=$report['status']==='已损坏'?'已损坏':'已报损待确认';
    }
 
-   wf_query('UPDATE inventory_borrowing_and_issuance_request_items SET returned_at=CASE WHEN ?=1 THEN NOW() END,inspector_member_id=?,return_inspection_status=?,return_inspected_at=NOW(),return_inspection_notes=? WHERE loan_item_id=?',[(int)($condition!=='lost'),$member,$condition,$r['returnInspectionNotes'],$item['loan_item_id']]);
-   if($condition==='lost')unset($r['returnedAtIso']);else $r['returnedAtIso']=$r['returnVerifiedAt'];
+   wf_query('UPDATE inventory_borrowing_and_issuance_request_items SET returned_at=CASE WHEN ?=1 THEN NOW() END,inspector_member_id=?,return_inspection_status=?,return_inspected_at=CASE WHEN ?=1 THEN NOW() END,return_inspection_notes=? WHERE loan_item_id=?',[(int)($condition!=='lost'),$direct?null:$member,$condition,(int)!$direct,$direct?null:$r['returnInspectionNotes'],$item['loan_item_id']]);
+   if($condition==='lost')unset($r['returnedAtIso']);else $r['returnedAtIso']=$direct?$r['returnReportedAt']:$r['returnVerifiedAt'];
   }else wf_fail('Invalid loan/issue transition.',409);
  }elseif($type==='purchase-request'){
   wf_need($previous==='待审批','Purchase request is no longer pending.',409);wf_need($next==='已撤回'?$own:($same&&$ctx['role']==='leader'));wf_need(in_array($next,['已通过','已驳回','已撤回'],true),'Invalid purchase approval.',422);
@@ -316,8 +337,10 @@ function wf_validate_batch(array $before,array $after): void {
  foreach($after as $r){
   $old=$before[$r['id']]??null;
   if($r['type']==='damage'&&$r['status']==='已丢失'&&($old['status']??null)!=='已丢失'&&!empty($r['_loanItemId'])){
-   $item=wf_one('SELECT return_inspection_status,return_inspected_at FROM inventory_borrowing_and_issuance_request_items WHERE loan_item_id=? FOR UPDATE',[$r['_loanItemId']]);
-   wf_need($item!==null&&$item['return_inspection_status']==='lost'&&$item['return_inspected_at']!==null,'Confirm the loss through return inspection before closing the loan.',409);
+   $item=wf_one('SELECT return_inspection_status,return_inspected_at,reported_return_condition,return_reported_at FROM inventory_borrowing_and_issuance_request_items WHERE loan_item_id=? FOR UPDATE',[$r['_loanItemId']]);
+   wf_need($item!==null&&$item['return_inspection_status']==='lost'&&
+    ($item['return_inspected_at']!==null||($item['reported_return_condition']==='lost'&&$item['return_reported_at']!==null)),
+    'Confirm the loss before closing the loan.',409);
   }
   if(!$old){if($r['type']==='repair')wf_need((wf_get($r['damageId'])['status']??'')==='维修中','Repair creation must update its damage report.',422);continue;}
   if($r['type']==='repair'&&in_array($r['status'],['已修复','维修失败'],true)&&$old['status']==='维修中'){
