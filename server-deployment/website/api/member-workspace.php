@@ -77,14 +77,14 @@ function member_workspace_page(array $user, array $membership, string $page, boo
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= $title ?> · 社团资产与经费</title>
   <link rel="stylesheet" href="<?= $asset('css/tabler.min.css') ?>">
-  <link rel="stylesheet" href="<?= $asset('css/workspace-flat.css?v=20261202-return-calendar') ?>">
+  <link rel="stylesheet" href="<?= $asset('css/workspace-flat.css?v=20261203-damage-return') ?>">
   <script defer src="<?= $asset('club-i18n.js?v=20261202-loan-scope') ?>"></script>
   <script defer src="<?= $asset('project-ui.js?v=20261123-member-links') ?>"></script>
   <script defer src="<?= $asset('club-auth.js?v=20261202-memberships') ?>"></script>
   <script defer src="<?= $asset('club-docx.js?v=20261119-notifications-18') ?>"></script>
-  <script defer src="<?= $asset('club-forms.js?v=20261202-return-calendar') ?>"></script>
-  <link rel="stylesheet" href="<?= $asset('css/club-discovery.css?v=20261125-cartoon-buttons') ?>">
-  <script defer src="<?= $asset('club-discovery.js?v=20261126-rejection-notes') ?>"></script>
+  <script defer src="<?= $asset('club-forms.js?v=20261203-damage-return') ?>"></script>
+  <link rel="stylesheet" href="<?= $asset('css/club-discovery.css?v=20261203-member-review') ?>">
+  <script defer src="<?= $asset('club-discovery.js?v=20261208-admin-language') ?>"></script>
   <script defer src="<?= $asset('workspace-motion.js?v=20261124-merged') ?>"></script>
   <link rel="stylesheet" href="<?= $asset('css/site-muted.css?v=20261127-r2') ?>">
 </head>

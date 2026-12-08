@@ -330,8 +330,9 @@ main[data-page] textarea.form-control:focus {
   border-color: var(--ws-ink);
 }
 
-/* 借领与实际采购登记的填写页 */
+/* 借领、报损与实际采购登记的填写页 */
 main[data-page="requests"]:has(:is(#club-record-form, #club-loan-picker, #club-record-review)) .page-header,
+main[data-page="asset-service"]:has(.damage-workflow, #club-loan-picker) .page-header,
 #club-records:has(#club-loan-picker) #club-record-list {
   display: none;
 }
@@ -502,6 +503,9 @@ main[data-page] .workspace-form-editor :is(.form-control, .form-select):focus {
   float: none;
   width: auto;
   padding-inline: 4px;
+}
+.purchase-date-calendar {
+  max-width: 21rem;
 }
 .loan-return-nav,
 .loan-return-days,
