@@ -211,10 +211,10 @@ try {
                 } elseif (!in_array($scope, ['own','cross'], true)) {
                     management_reply(['error'=>'请先选择本社团或跨社团。'], 422);
                 }
-                if ($assets && ($kind !== 'borrow' || $asset !== '' || count($assets) > 50 ||
+                if ($assets && ($asset !== '' || count($assets) > 50 ||
                     count(array_unique($assets)) !== count($assets) ||
                     count(preg_grep('/\A[A-Z]{2}[0-9]{4}[A-Z]{2}[0-9]{4}\z/', $assets)) !== count($assets))) {
-                    management_reply(['error'=>'请为借用单选择 1 至 50 件不同物品。'], 422);
+                    management_reply(['error'=>'请选择 1 至 50 件不同物品。'], 422);
                 }
                 if ($lender !== '' && !preg_match('/\A[A-Z]{2}[0-9]{4}\z/', $lender)) {
                     management_reply(['error'=>'出借社团编号格式不正确。'], 422);

@@ -1784,7 +1784,7 @@
         items.append(row);
       }
       itemTable.append(head,items);wrapper.append(itemTable);
-      body.append(create('h3','h3 mb-3','借用明细'),wrapper);
+      body.append(create('h3','h3 mb-3',record.type==='issue'?'领用明细':'借用明细'),wrapper);
     }
     const amount=record.type==='purchase'?record.total:record.type==='reimburse'?Number(rowValue(record,'申请金额')):record.type==='fund'?Number(rowValue(record,'实际收付金额')):null;
     if(amount!==null && Number.isFinite(amount)) {
@@ -2650,7 +2650,7 @@
       });
     }
     if(loanForm){
-      const {box:stockBox,input:stockInput,choose,setItem,setNote}=itemField;
+      const {box:stockBox,input:stockInput,choose,setNote}=itemField;
       const selectedList=create('ul','list-group mt-2');
       stockBox.append(selectedList);
       let request;
@@ -2662,11 +2662,10 @@
       const scopeChoices=form.elements.namedItem('loan-scope');
       const setLoanItems=items=>{
         loanSelection=items;
-        setItem(loanType==='issue'?items[0]:null);
-        if (loanType==='borrow') stockInput.value=items[0]?.id || '';
-        selectedList.hidden=loanType!=='borrow'||!items.length;
+        setNote('');
+        stockInput.value=items[0]?.id || '';
+        selectedList.hidden=!items.length;
         selectedList.replaceChildren();
-        if (loanType!=='borrow') return;
         choose.textContent=items.length?'添加物品':'选择物品';
         choose.disabled=items.length>=50;
         for (const item of items) {
@@ -2701,7 +2700,7 @@
           const items=stockItems(result);
           scopeChoices.value=(items[0]?.clubId ?? owner)===clubId?'own':'cross';
           setLoanItems(items);
-          if (items.length!==wanted.length) setNote(wanted.length>1?'部分物品已不可借，请重新选择。':'这件物品当前不可'+word()+'，请重新筛选。',true);
+          if (items.length!==wanted.length) setNote(wanted.length>1?'部分物品已不可用，请重新选择。':'这件物品当前不可'+word()+'，请重新筛选。',true);
         } catch (error) {
           if (!pending.signal.aborted) setNote(error.message,true);
         }
@@ -2710,15 +2709,15 @@
         const loanScope=requireLoanScope();
         if (!loanScope) return;
         openItemPicker(stockInput.value,async (filters,signal)=>{
-          const lender=loanType==='borrow' ? loanSelection[0]?.clubId : null;
+          const lender=loanSelection[0]?.clubId;
           const result=await fetchLoanOptions(loanType,{scope:loanScope,...filters,...(lender?{lender}:{})},signal);
           return {items:stockItems(result),more:result.more};
         },item=>{
-          if (item) setLoanItems(loanType==='borrow'?[...loanSelection,item]:[item]);
+          if (item) setLoanItems([...loanSelection,item]);
           displayCard(editor);
           choose.focus();
         },{empty:'该范围内没有可用物品',noMatch:'没有匹配的可用物品，请更换关键词。',showHeading:false,
-          excluded:loanType==='borrow'?loanSelection.map(item=>item.id):[]});
+          excluded:loanSelection.map(item=>item.id)});
       });
       scopeBox.addEventListener('change',()=>{
         request?.abort();
@@ -2877,8 +2876,8 @@
         if(type==='fund'&&['采购支出','采购报销'].includes(values.get('收支类别')?.trim())){
           throw Error('采购报销请在对应报销单确认付款。');
         }
-        const groupedLoan=type==='borrow' && selectedLoanAssets.length>1;
-        const rows=Array.from(values,([key,value])=>[key,value]).filter(([key])=>!groupedLoan||key!=='资产编号');
+        const groupedRequest=loanForm && selectedLoanAssets.length>1;
+        const rows=Array.from(values,([key,value])=>[key,value]).filter(([key])=>!groupedRequest||key!=='资产编号');
         let units=0, total=0, lineIndex=null;
         const lines=[];
         const stock=[];
@@ -2904,7 +2903,7 @@
         }
         const lender=selectedAsset?.club;
         if (['borrow','issue'].includes(type) && !lender) throw Error('所选物品不可办理该申请。');
-        if (selectedAsset && !groupedLoan) rows.splice(1,0,['物品名称',selectedAsset.name]);
+        if (selectedAsset && !groupedRequest) rows.splice(1,0,['物品名称',selectedAsset.name]);
         if (type==='purchase') {
           if (role!=='leader' && !approvedRequests().some(r=>r.id===requestId)) throw Error('需要本人已获批且尚未登记的采购申请。');
           if(!purchaseItems.length || purchaseItems.length>100)throw Error('采购单须有 1 至 100 条明细。');
@@ -2934,18 +2933,18 @@
         if (type==='reimburse' && !availableReimbursementOrders().some(r=>r.id===order)) {
           throw Error('该采购单已有报销单，或已不可用。');
         }
-        const draft={actor,actorId,club,type,order,requestId,units,total,lines,lineIndex,stock,asset:groupedLoan?undefined:asset,lender,rows};
+        const draft={actor,actorId,club,type,order,requestId,units,total,lines,lineIndex,stock,asset:groupedRequest?undefined:asset,lender,rows};
         if (type==='borrow') {
           const end=values.get('计划归还时间').slice(11);
           draft.plannedReturnStart=returnWindows.find(([,close])=>close===end)[0];
-          if (groupedLoan) {
-            draft.loanItems=selectedLoanAssets.map(id=>{
-              const item=stockOptions.find(candidate=>candidate.id===id);
-              if (!item) throw Error('部分物品已不可借，请重新选择。');
-              if (item.clubId!==selectedAsset.clubId) throw Error('同一借用单的物品必须来自同一社团。');
-              return {asset:item.id,name:item.name};
-            });
-          }
+        }
+        if (groupedRequest) {
+          draft.loanItems=selectedLoanAssets.map(id=>{
+            const item=stockOptions.find(candidate=>candidate.id===id);
+            if (!item) throw Error('部分物品已不可用，请重新选择。');
+            if (item.clubId!==selectedAsset.clubId) throw Error('同一张单据的物品必须来自同一社团。');
+            return {asset:item.id,name:item.name};
+          });
         }
         if(type==='receipt'){draft.fullOrder=true;draft.receiptLines=lines;}
         if (type==='sale') {
@@ -2988,8 +2987,7 @@
       }
       try {
         const [stock]=await Promise.all([
-          loanForm ? fetchLoanOptions(submittedType,{scope:submittedScope,...(submittedType==='borrow'
-            ? {assets:selectedLoanAssets.join(',')} : {asset:selectedLoanAssets[0]})}) : null,
+          loanForm ? fetchLoanOptions(submittedType,{scope:submittedScope,assets:selectedLoanAssets.join(',')}) : null,
           documentsLoaded ? null : reloadDocuments(),
         ]);
         if (!editor.isConnected || (loanForm && (submittedType!==loanType || submittedScope!==requireLoanScope() ||

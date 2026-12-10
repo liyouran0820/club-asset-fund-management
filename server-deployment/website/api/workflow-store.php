@@ -84,9 +84,9 @@ function wf_free(array $asset,?int $except=null): void {
  wf_need(!wf_query("SELECT damage_report_id FROM inventory_damage_and_loss_reports WHERE asset_id=? AND status IN ('pending','under_repair') LIMIT 1 FOR UPDATE",[$asset['asset_id']])->fetchColumn(),'This item has an unresolved damage report.',409);
 }
 function wf_loan_assets(array $record): array {
- $lines=$record['type']==='borrow'?($record['loanItems']??null):null;
+ $lines=$record['loanItems']??null;
  if($lines===null)return [wf_text($record['asset']??wf_row($record,'资产编号'),12)];
- wf_need(is_array($lines)&&array_is_list($lines)&&count($lines)>=1&&count($lines)<=50,'Select 1 to 50 items for this loan.',422);
+ wf_need(is_array($lines)&&array_is_list($lines)&&count($lines)>=1&&count($lines)<=50,'Select 1 to 50 items for this request.',422);
  $ids=[];
  foreach($lines as $line){
   $id=is_array($line)?($line['asset']??null):null;
@@ -355,12 +355,14 @@ function wf_update_grouped_loan(array $input,array $old,array $ctx): array {
  $r=$old;
  $change=$input['loanItemUpdate']??null;
  if($change===null){
-  wf_need($old['status']==='待发放'&&($input['status']??null)==='已发放','Invalid handover action.',409);
+  $issuedStatus=$old['type']==='borrow'?'已发放':'已领用';
+  wf_need($old['status']==='待发放'&&($input['status']??null)===$issuedStatus,'Invalid handover action.',409);
   foreach($r['loanItems'] as $index=>$line){
-   $item=wf_update_loan_item(['status'=>'已发放'],wf_loan_item_view($old,$line),$ctx);
+   $item=wf_update_loan_item(['status'=>$issuedStatus],wf_loan_item_view($old,$line),$ctx);
    $r['loanItems'][$index]=wf_loan_item_projection($item);
   }
  }else{
+  wf_need($old['type']==='borrow','Only borrowed items can be returned.',422);
   wf_need(is_array($change),'Invalid loan detail change.',422);
   $asset=wf_text($change['asset']??'',12);
   $index=array_search($asset,array_column($old['loanItems'],'asset'),true);

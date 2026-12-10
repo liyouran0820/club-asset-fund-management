@@ -80,11 +80,11 @@
   Object.assign(words,{'选择范围':'Scope','请先选择范围并筛选物品':'Select a scope and filter first','请先选择本社团借用或跨社团借用。':'Select My Club or Cross-club first.','请先选择本社团领用或跨社团领用。':'Select My Club or Cross-club first.','请输入物品名称或资产编号后再筛选。':'Enter an item name or asset ID, then filter.','正在查找…':'Searching…','没有匹配的可用物品，请更换关键词。':'No matching available items. Try another keyword.','匹配较多，请继续输入关键词缩小范围。':'Many matches. Keep typing to narrow the list.','已找到匹配物品。':'Matching items found.','条件已改变，请重新筛选。':'The filter changed. Search again.','已选中这件物品。':'Item selected.','这件物品当前不可借用，请重新筛选。':'This item cannot be borrowed right now. Search again.','这件物品当前不可领用，请重新筛选。':'This item cannot be collected right now. Search again.','请先选择范围并输入物品名称或资产编号，再点击筛选。':'Select a scope, enter an item name or asset ID, then filter.','请选择本社团或跨社团':'Choose My Club or Cross-club','本社团借用':'Borrow from My Club','本社团领用':'Collect from My Club','跨社团领用':'Collect from Cross-club','筛选物品':'Filter Items','请先选择范围':'Select a scope first','请选择物品':'Select an item','该范围内没有可用物品':'No available items in this scope'});
   Object.assign(words,{'新建借领':'New Loan or Supply Request','申请类型':'Request Type','借用':'Borrow','领用':'Collect Supplies','跨社团':'Cross-club','请选择借用或领用。':'Select borrowing or supply collection.'});
   Object.assign(words,{
-    '借用明细':'Loan Items','添加物品':'Add Item','移除':'Remove','已选择':'Selected',
+    '借用明细':'Loan Items','领用明细':'Supply Items','添加物品':'Add Item','移除':'Remove','已选择':'Selected',
     '部分归还':'Partially Returned','归还已处理':'Return Processed',
-    '部分物品已不可借，请重新选择。':'Some items are no longer available. Choose them again.',
-    '同一借用单的物品必须来自同一社团。':'All items on a loan must belong to the same club.',
-    '请为借用单选择 1 至 50 件不同物品。':'Select 1 to 50 different items for this loan.'
+    '部分物品已不可用，请重新选择。':'Some items are no longer available. Choose them again.',
+    '同一张单据的物品必须来自同一社团。':'All items on a request must belong to the same club.',
+    '请选择 1 至 50 件不同物品。':'Select 1 to 50 different items.'
   });
   let language='en';let entries=[],tokens;
   const originals=new WeakMap(),rendered=new WeakMap(),attrOriginals=new WeakMap(),attrRendered=new WeakMap();
