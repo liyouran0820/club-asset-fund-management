@@ -9,6 +9,7 @@
     '系统管理':'System Administration', '系统管理栏目':'Administration Sections', '成员管理':'Members',
     '社团与成员':'Clubs and Members', '用户账号':'User Accounts', '业务记录':'Business Records',
     '创建社团':'Create Club', '社团编号':'Club ID', '社团名称':'Club Name', '全部社团':'All Clubs',
+    '新建借领':'New Loan or Supply Request',
     '编号':'ID', '社团':'Club', '成员数':'Members', '操作':'Actions', '管理成员':'Manage Members',
     '查看工作台':'Open Workspace', '社团成员':'Club Members', '注册邮箱':'Registered Email', '角色':'Role',
     '成员角色':'Member Role', '保存成员与角色':'Save Member and Role', '添加普通成员':'Add Member',
@@ -553,21 +554,13 @@
       }
       if (['inventory_borrowing_and_issuance_requests','inventory_borrowing_and_issuance_request_items','club_inventory_units'].every(hasDataset)) {
         const borrowing = card('提交借用或领用申请');
-        const type = field('request_type','类型',{choices:[['loan','借用'],['issue','领用']]});
-        const date = field('planned_return','计划归还时间',{type:'datetime-local'});
-        const adjust = ()=>{
-          date.wrapper.hidden = date.input.disabled = type.input.value !== 'loan';
-        };
-        type.input.addEventListener('change',adjust);
-        const form = formFor([
-          type, field('asset','资产编号',{pattern:'[A-Za-z]{2}[0-9]{4}[A-Za-z]{2}[0-9]{4}',maxLength:12}),
-          field('purpose','用途',{multiline:true,maxLength:1200}), date,
-        ],'核对单据信息',async values=>{
-          await request('inventory-request',{}, {club,...values});
-          await records.selectDataset('inventory_borrowing_and_issuance_requests');
-        },{review:true});
-        form.addEventListener('reset',()=>queueMicrotask(adjust));
-        borrowing.body.append(form);
+        const openLoan = el('a',{className:'btn btn-primary',text:'新建借领'});
+        const target = new URL('club.php',app);
+        const preferences = new URLSearchParams(location.search);
+        target.search = new URLSearchParams({club,page:'requests',create:'loan'});
+        for (const name of ['lang','theme']) if (preferences.has(name)) target.searchParams.set(name,preferences.get(name));
+        openLoan.href = target.href;
+        borrowing.body.append(openLoan);
         content.append(borrowing.section);
       }
     }

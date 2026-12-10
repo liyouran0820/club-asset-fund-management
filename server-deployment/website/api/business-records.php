@@ -185,7 +185,7 @@ function inventory_catalog(array $membership, array $clubIds, array $filters, in
  * Return a page of available units in the selected scope, optionally filtered by keyword.
  * An exact asset ID can also be used to validate a selection or open it from the catalog.
  */
-function inventory_options(string $clubId, string $scope, string $kind, string $search, string $asset, int $limit, int $offset = 0): array {
+function inventory_options(string $clubId, string $scope, string $kind, string $search, string $asset, int $limit, int $offset = 0, array $assets = [], string $lender = ''): array {
     $conditions = [];
     $values = [];
     if ($scope === 'cross') {
@@ -195,6 +195,10 @@ function inventory_options(string $clubId, string $scope, string $kind, string $
         $conditions[] = 'a.club_id=?';
         $values[] = $clubId;
     }
+    if ($lender !== '') {
+        $conditions[] = 'a.club_id=?';
+        $values[] = $lender;
+    }
     if ($kind === 'issue') {
         $conditions[] = "a.status='available_for_issue'";
         $conditions[] = "t.consumption_type='consumable'";
@@ -203,7 +207,10 @@ function inventory_options(string $clubId, string $scope, string $kind, string $
         $conditions[] = "t.consumption_type='non_consumable'";
     }
     $conditions[] = 'NOT '.asset_reservation_sql('a');
-    if ($asset !== '') {
+    if ($assets) {
+        $conditions[] = 'a.asset_id IN ('.implode(',',array_fill(0,count($assets),'?')).')';
+        array_push($values,...$assets);
+    } elseif ($asset !== '') {
         $conditions[] = 'a.asset_id=?';
         $values[] = $asset;
     } elseif ($search !== '') {
@@ -212,7 +219,7 @@ function inventory_options(string $clubId, string $scope, string $kind, string $
         $values[] = $pattern;
         $values[] = strtoupper($pattern);
     }
-    $query = db()->prepare("SELECT a.asset_id, c.club_name, t.item_name, t.consumption_type
+    $query = db()->prepare("SELECT a.asset_id, a.club_id, c.club_name, t.item_name, t.consumption_type
         FROM club_inventory_units a
         JOIN inventory_item_types t ON t.item_type_id=a.item_type_id
         JOIN student_clubs c ON c.club_id=a.club_id
