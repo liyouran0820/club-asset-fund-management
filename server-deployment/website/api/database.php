@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__.'/database-timing.php';
+
 class DatabaseConfigurationException extends RuntimeException {}
 
 function project_database_settings(): array {
@@ -40,7 +42,8 @@ function project_database_settings(): array {
 function connect_project_database(array $settings, bool $selectDatabase = true): PDO {
     $dsn = "mysql:host={$settings['host']};port={$settings['port']};charset=utf8mb4";
     if ($selectDatabase) $dsn .= ";dbname={$settings['database']}";
-    return new PDO($dsn, $settings['username'], $settings['password'], [
+    return new TimedDatabase($dsn, $settings['username'], $settings['password'], [
+        PDO::ATTR_STATEMENT_CLASS => [TimedStatement::class],
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,

@@ -11,6 +11,9 @@ function begin_api_response(): void {
 }
 
 function send_api_json(array $data, int $status): never {
+    if (!empty($GLOBALS['database_timing'])) {
+        header('X-Database-Timing: '.json_encode($GLOBALS['database_timing']));
+    }
     ob_clean();
     http_response_code($status);
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);

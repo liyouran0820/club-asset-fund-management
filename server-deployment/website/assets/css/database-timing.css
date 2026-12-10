@@ -1,0 +1,67 @@
+#database-timing {
+  --timing-surface: rgba(242, 247, 255, .86);
+  --timing-ink: #20344d;
+  --timing-muted: #4e627b;
+  --timing-border: rgba(95, 126, 173, .23);
+  --timing-chip: rgba(55, 105, 180, .08);
+  --timing-accent: #1663bc;
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1040;
+  width: min(430px, calc(100vw - 32px));
+  border: 1px solid var(--timing-border);
+  border-radius: 20px;
+  background: var(--timing-surface);
+  color: var(--timing-ink);
+  box-shadow: 0 12px 44px -18px rgba(24, 48, 87, .35), inset 0 1px 0 rgba(255, 255, 255, .45);
+  backdrop-filter: blur(24px) saturate(130%);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
+  font: 13px/1.5 var(--tblr-font-sans-serif, Arial, sans-serif);
+}
+[data-bs-theme="dark"] #database-timing {
+  --timing-surface: rgba(20, 29, 48, .9);
+  --timing-ink: #e0eaff;
+  --timing-muted: #a5b7d1;
+  --timing-border: rgba(161, 185, 228, .22);
+  --timing-chip: rgba(140, 179, 238, .12);
+  --timing-accent: #97c7ff;
+  box-shadow: 0 16px 48px -16px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+#database-timing summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 18px;
+  cursor: pointer;
+  list-style: none;
+  border-radius: inherit;
+}
+#database-timing summary::-webkit-details-marker { display: none; }
+#database-timing summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--timing-muted);
+  border-bottom: 1.5px solid var(--timing-muted);
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+#database-timing[open] summary::after { transform: rotate(225deg); }
+#database-timing summary:focus-visible { outline: 2px solid var(--timing-accent); outline-offset: 3px; }
+.timing-heading { flex: 1; font-weight: 600; font-size: 14px; }
+.timing-total { color: var(--timing-accent); font-variant-numeric: tabular-nums; font-weight: 600; }
+.timing-history { padding: 0 18px 8px; max-height: min(360px, 45vh); overflow: auto; }
+.timing-request { padding: 12px 0; border-top: 1px solid var(--timing-border); }
+.timing-request-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.timing-request-name { overflow-wrap: anywhere; flex: 1; }
+.timing-method { font-size: 10px; font-weight: 700; letter-spacing: .04em; color: var(--timing-muted); }
+.timing-status { color: var(--timing-accent); font-size: 11px; }
+.timing-metrics { display: flex; flex-wrap: wrap; gap: 6px; }
+.timing-metric { border-radius: 8px; padding: 4px 7px; background: var(--timing-chip); font-variant-numeric: tabular-nums; }
+.timing-metric-label { color: var(--timing-muted); margin-right: 6px; font-size: 10px; }
+.timing-waiting { color: var(--timing-muted); padding: 0 18px 16px; }
+.timing-scope { margin: 0; padding: 0 18px 13px; color: var(--timing-muted); font-size: 11px; }
+@media (max-width: 600px) {
+  #database-timing { right: 16px; bottom: 12px; border-radius: 16px; }
+}
