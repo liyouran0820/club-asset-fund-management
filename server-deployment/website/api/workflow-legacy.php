@@ -6,7 +6,13 @@ function wf_seed(array $r,string $kind,int $entity): void {
  wf_query('INSERT IGNORE INTO club_business_documents(document_id,club_id,owner_club_id,actor_user_id,document_type,document_status,entity_kind,entity_id,payload,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$r['id'],$r['_clubId'],$r['_ownerClubId'],(int)$r['actorId'],$r['type'],$r['status'],$kind,$entity,json_encode($r,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$r['date'],$r['date']]);
 }
 function wf_find_entity(string $kind,int $id,string $type,?string $stage=null,?int $item=null): ?array {
- foreach(wf_query('SELECT document_id FROM club_business_documents WHERE entity_kind=? AND entity_id=? AND document_type=?',[$kind,$id,$type])->fetchAll() as $row){$r=wf_get($row['document_id']);if($stage!==null&&($r['document']??null)!==$stage)continue;if($item!==null&&(int)($r['_loanItemId']??0)!==$item)continue;return $r;}return null;
+ foreach(wf_query('SELECT * FROM club_business_documents WHERE entity_kind=? AND entity_id=? AND document_type=?',[$kind,$id,$type]) as $row){
+  $r=wf_document_from_row($row);
+  if($stage!==null&&($r['document']??null)!==$stage)continue;
+  if($item!==null&&(int)($r['_loanItemId']??0)!==$item&&!in_array($item,array_column($r['loanItems']??[],'_loanItemId'),true))continue;
+  return $r;
+ }
+ return null;
 }
 function wf_seed_base(array $row,string $id,string $type): array {return ['id'=>$id,'type'=>$type,'actor'=>$row['full_name'],'actorId'=>(string)$row['user_id'],'club'=>$row['club_name'],'_clubId'=>$row['club_id'],'_ownerClubId'=>$row['club_id'],'date'=>$row['date'],'rows'=>[]];}
 function wf_backfill(array $ctx): void {

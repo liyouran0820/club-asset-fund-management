@@ -196,6 +196,9 @@ try {
                 $scope = management_text($_GET, 'scope');
                 $kind = management_text($_GET, 'kind');
                 $asset = strtoupper(management_text($_GET, 'asset'));
+                $assetList = management_text($_GET, 'assets');
+                $assets = $assetList === '' ? [] : explode(',', $assetList);
+                $lender = management_text($_GET, 'lender');
                 $search = management_text($_GET, 'q');
                 if (strlen($search) > 600) management_reply(['error'=>'搜索词过长。'], 422);
                 if (!in_array($kind, ['borrow','issue'], true)) {
@@ -208,9 +211,18 @@ try {
                 } elseif (!in_array($scope, ['own','cross'], true)) {
                     management_reply(['error'=>'请先选择本社团或跨社团。'], 422);
                 }
+                if ($assets && ($kind !== 'borrow' || $asset !== '' || count($assets) > 50 ||
+                    count(array_unique($assets)) !== count($assets) ||
+                    count(preg_grep('/\A[A-Z]{2}[0-9]{4}[A-Z]{2}[0-9]{4}\z/', $assets)) !== count($assets))) {
+                    management_reply(['error'=>'请为借用单选择 1 至 50 件不同物品。'], 422);
+                }
+                if ($lender !== '' && !preg_match('/\A[A-Z]{2}[0-9]{4}\z/', $lender)) {
+                    management_reply(['error'=>'出借社团编号格式不正确。'], 422);
+                }
                 $limit = (int)management_text($_GET, 'limit');
                 $offset = $asset === '' ? management_offset() : 0;
-                management_reply(inventory_options((string)$clubId, $scope, $kind, $search, $asset, $limit > 0 ? min($limit, 200) : 60, $offset));
+                management_reply(inventory_options((string)$clubId, $scope, $kind, $search, $asset,
+                    $assets ? count($assets) : ($limit > 0 ? min($limit, 200) : 60), $assets ? 0 : $offset, $assets, $lender));
             }
             if ($action === 'workspace') {
                 if ($clubId === null) management_reply(['error'=>'请选择社团。'], 422);

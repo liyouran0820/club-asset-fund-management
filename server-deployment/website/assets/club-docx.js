@@ -51,11 +51,13 @@
     for(const child of snapshot.querySelector('.card-body').children)collect(child);
     for(const node of blocks) {
       if(node.tagName==='TABLE') {
-        body+='<w:tbl><w:tblPr><w:tblW w:w="9360" w:type="dxa"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(edge=>'<w:'+edge+' w:val="single" w:sz="4" w:color="CBD5E1"/>').join('')+'</w:tblBorders><w:tblCellMar><w:top w:w="100" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="3600"/><w:gridCol w:w="5760"/></w:tblGrid>';
+        const widths=node.rows[0]?.cells.length===3?[2350,2650,4360]:[3600,5760];
+        const grid=widths.map(width=>'<w:gridCol w:w="'+width+'"/>').join('');
+        body+='<w:tbl><w:tblPr><w:tblW w:w="9360" w:type="dxa"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(edge=>'<w:'+edge+' w:val="single" w:sz="4" w:color="CBD5E1"/>').join('')+'</w:tblBorders><w:tblCellMar><w:top w:w="100" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>'+grid+'</w:tblGrid>';
         for(const row of node.rows) {
           body+='<w:tr><w:trPr><w:cantSplit/></w:trPr>';
           for(const [index,cell] of Array.from(row.cells).entries()) {
-            body+='<w:tc><w:tcPr><w:tcW w:w="'+(cell.colSpan>1?9360:index===0?3600:5760)+'" w:type="dxa"/>'+(cell.colSpan>1?'<w:gridSpan w:val="'+cell.colSpan+'"/>':'')+(cell.tagName==='TH'?'<w:shd w:fill="F1F5F9"/>':'')+'</w:tcPr>'+paragraph(cell.textContent,{bold:cell.tagName==='TH'})+'</w:tc>';
+            body+='<w:tc><w:tcPr><w:tcW w:w="'+(cell.colSpan>1?9360:widths[index])+'" w:type="dxa"/>'+(cell.colSpan>1?'<w:gridSpan w:val="'+cell.colSpan+'"/>':'')+(cell.tagName==='TH'?'<w:shd w:fill="F1F5F9"/>':'')+'</w:tcPr>'+paragraph(cell.textContent,{bold:cell.tagName==='TH'})+'</w:tc>';
           }
           body+='</w:tr>';
         }
