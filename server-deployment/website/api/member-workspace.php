@@ -80,11 +80,11 @@ function member_workspace_page(array $user, array $membership, string $page, boo
   <link rel="stylesheet" href="<?= $asset('css/tabler.min.css') ?>">
   <link rel="stylesheet" href="<?= $asset('css/workspace-flat.css?v=20261208-return-windows') ?>">
   <script defer src="<?= $asset('database-timing.js?v=20261210-shared-1') ?>"></script>
-  <script defer src="<?= $asset('club-i18n.js?v=20261210-multi-item-loans') ?>"></script>
+  <script defer src="<?= $asset('club-i18n.js?v=20261211-multi-item-requests') ?>"></script>
   <script defer src="<?= $asset('project-ui.js?v=20261123-member-links') ?>"></script>
   <script defer src="<?= $asset('club-auth.js?v=20261202-memberships') ?>"></script>
   <script defer src="<?= $asset('club-docx.js?v=20261210-multi-item-loans') ?>"></script>
-  <script defer src="<?= $asset('club-forms.js?v=20261210-multi-item-loans') ?>"></script>
+  <script defer src="<?= $asset('club-forms.js?v=20261211-multi-item-requests') ?>"></script>
   <link rel="stylesheet" href="<?= $asset('css/club-discovery.css?v=20261203-member-review') ?>">
   <script defer src="<?= $asset('club-discovery.js?v=20261208-admin-language') ?>"></script>
   <script defer src="<?= $asset('workspace-motion.js?v=20261124-merged') ?>"></script>
