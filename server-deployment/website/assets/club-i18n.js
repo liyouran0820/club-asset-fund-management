@@ -1,5 +1,6 @@
 (() => {
   const words={
+    '报修与报损':'Repair and Damage Reports','新建报修':'Request Repair',
     '待确认':'Awaiting Confirmation','返回修改':'Back to Edit','请检查此字段：':'Check this field: ','请填写：':'Enter: ',
     '关联借用单已更新，请重新核对单据信息。':'The related loan has changed. Review the document details again.',
     '核对单据信息':'Review Document Details','确认提交':'Confirm Submission','撤回申请':'Withdraw Application','确认撤回':'Confirm Withdrawal','已撤回':'Withdrawn','撤回人':'Withdrawn By','撤回时间':'Withdrawal Time','撤回原因（可选）':'Withdrawal Reason (Optional)','撤回原因':'Withdrawal Reason','撤回后将停止审批，原单据会保留。':'Withdrawal closes this request and keeps the original document in your history.','重新申请':'Apply Again','单据状态已更新，本次操作未执行。':'This document has changed. Your action was not applied.',

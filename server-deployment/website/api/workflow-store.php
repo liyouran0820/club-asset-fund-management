@@ -144,13 +144,21 @@ function wf_create(array $input,array $ctx,array $batch): array {
    $canonical[]=['id'=>$assetId,'club'=>$ctx['club_name'],'name'=>$line['name'],'kind'=>$line['kind'],'location'=>$location];
   }$r['stock']=$canonical;$r['databaseSynced']=true;$r['status']='已登记';$kind='purchase_order_items';$id=$lineId;
  }elseif($type==='damage'){
-  wf_need(in_array($ctx['role'],['leader','inventory'],true),'Only the club president or asset manager can create a damage report.');
+  $repairRequest=($r['repairRequest']??false)===true;
+  wf_need($repairRequest||in_array($ctx['role'],['leader','inventory'],true),'Only the club president or asset manager can create a damage report.');
   $asset=wf_asset(wf_text($r['asset']??wf_row($r,'资产编号'),12));$active=wf_one("SELECT li.loan_item_id,li.loan_request_id FROM inventory_borrowing_and_issuance_request_items li JOIN inventory_borrowing_and_issuance_requests rq ON rq.loan_request_id=li.loan_request_id WHERE li.asset_id=? AND li.issued_at IS NOT NULL AND (li.returned_at IS NULL OR li.return_inspection_status='pending') AND rq.request_type='loan' ORDER BY li.loan_item_id DESC LIMIT 1",[$asset['asset_id']]);
   wf_need($asset['club_id']===$ctx['club'],"Only this club's assets may be reported.");
-  wf_need(!in_array($asset['status'],['written_off','sold'],true),'Archived or sold assets cannot be reported again.',409);
-  wf_need(!wf_query("SELECT damage_report_id FROM inventory_damage_and_loss_reports WHERE asset_id=? AND status IN ('pending','under_repair')",[$asset['asset_id']])->fetchColumn(),'An unresolved damage report already exists.',409);
-  $reason=match(wf_row($r,'问题类型')){'损坏'=>'damage','丢失'=>'loss',default=>wf_fail('Invalid damage category.')};
-  wf_query('INSERT INTO inventory_damage_and_loss_reports(asset_id,loan_item_id,reporter_member_id,reason_category,description,status,confirmer_member_id,confirmed_at) VALUES(?,?,?,?,?,?,?,?)',[$asset['asset_id'],$active['loan_item_id']??null,$member,$reason,wf_text(wf_row($r,'损坏或丢失说明')),$reason==='loss'?'written_off':'pending',$reason==='loss'?$member:null,$reason==='loss'?date('Y-m-d H:i:s'):null]);$id=(int)db()->lastInsertId();
+  if($repairRequest){
+   wf_need($asset['consumption_type']==='non_consumable'&&$asset['status']==='available'&&$active===null,'该物品不可报修，或已有待处理记录。',409);
+   wf_free($asset);
+  }else{
+   wf_need(!in_array($asset['status'],['written_off','sold'],true),'Archived or sold assets cannot be reported again.',409);
+   wf_need(!wf_query("SELECT damage_report_id FROM inventory_damage_and_loss_reports WHERE asset_id=? AND status IN ('pending','under_repair')",[$asset['asset_id']])->fetchColumn(),'An unresolved damage report already exists.',409);
+  }
+  $description=wf_text(wf_row($r,$repairRequest?'故障描述':'损坏或丢失说明'));
+  $reason=$repairRequest?'damage':match(wf_row($r,'问题类型')){'损坏'=>'damage','丢失'=>'loss',default=>wf_fail('Invalid damage category.')};
+  if($repairRequest)$r['rows']=[['资产编号',$asset['asset_id']],['物品名称',$asset['item_name']],['故障描述',$description],['问题类型','损坏']];
+  wf_query('INSERT INTO inventory_damage_and_loss_reports(asset_id,loan_item_id,reporter_member_id,reason_category,description,status,confirmer_member_id,confirmed_at) VALUES(?,?,?,?,?,?,?,?)',[$asset['asset_id'],$active['loan_item_id']??null,$member,$reason,$description,$reason==='loss'?'written_off':'pending',$reason==='loss'?$member:null,$reason==='loss'?date('Y-m-d H:i:s'):null]);$id=(int)db()->lastInsertId();
   wf_query('UPDATE club_inventory_units SET status=? WHERE asset_id=?',[$reason==='loss'?'written_off':'under_repair',$asset['asset_id']]);$r['asset']=$asset['asset_id'];$r['reporterClub']=$ctx['club_name'];$r['club']=$asset['club_name'];$r['_ownerClubId']=$asset['club_id'];$r['status']=$reason==='loss'?'已丢失':'已报损待确认';$r['_loanItemId']=$active['loan_item_id']??null;$kind='inventory_damage_and_loss_reports';
   unset($r['loanId']);if($active){$loan=wf_find_entity('inventory_borrowing_and_issuance_requests',(int)$active['loan_request_id'],'borrow','execution',(int)$active['loan_item_id']);if($loan)$r['loanId']=$loan['id'];}
  }elseif($type==='repair'){
@@ -294,10 +302,17 @@ function wf_update(array $input,array $old,array $ctx): array {
  }elseif($type==='damage'){
   wf_need($owner&&$ctx['role']==='inventory');wf_need(in_array($previous,['已报损待确认','维修中'],true),'Damage report already resolved.',409);
   if($next!=='已丢失')wf_require_inspected_return($old);
+  $repairResult=null;
   if($next==='维修中'){wf_need((bool)wf_query("SELECT maintenance_order_id FROM inventory_repair_work_orders WHERE damage_report_id=? AND status IN ('pending','in_progress')",[$id])->fetchColumn(),'A repair order is required.',409);$status='under_repair';}
-  elseif($next==='已修复'){wf_need((bool)wf_query("SELECT maintenance_order_id FROM inventory_repair_work_orders WHERE damage_report_id=? AND status='repaired'",[$id])->fetchColumn(),'A completed repair is required.',409);$status='repaired';$r['resolvedAt']=date(DATE_ATOM);}
+  elseif($next==='已修复'){
+   $repairResult=wf_query("SELECT repair_result FROM inventory_repair_work_orders WHERE damage_report_id=? AND status='repaired'",[$id])->fetchColumn();
+   wf_need($repairResult!==false,'A completed repair is required.',409);$status='repaired';$r['resolvedAt']=date(DATE_ATOM);
+  }
   elseif(in_array($next,['已损坏','已确认报损'],true)){
-   if($previous==='维修中')wf_need((bool)wf_query("SELECT maintenance_order_id FROM inventory_repair_work_orders WHERE damage_report_id=? AND status='unrepairable'",[$id])->fetchColumn(),'Complete the repair result before writing off an item under repair.',409);
+   if($previous==='维修中'){
+    $repairResult=wf_query("SELECT repair_result FROM inventory_repair_work_orders WHERE damage_report_id=? AND status='unrepairable'",[$id])->fetchColumn();
+    wf_need($repairResult!==false,'Complete the repair result before writing off an item under repair.',409);
+   }
    $status='written_off';$next='已损坏';$r['resolvedAt']=date(DATE_ATOM);
    $writeOffReason=wf_text(wf_row($input,'确认原因'),1000,false);
    if($writeOffReason!=='')$r['rows'][]=['确认原因',$writeOffReason];
@@ -312,6 +327,7 @@ function wf_update(array $input,array $old,array $ctx): array {
    $status='written_off';
   }
   else wf_fail('Invalid damage transition.',422);
+  if(($old['repairRequest']??false)===true&&is_string($repairResult)&&$repairResult!=='')$r['rows'][]=['维修结果',$repairResult];
   wf_query('UPDATE inventory_damage_and_loss_reports SET status=?,confirmer_member_id=?,confirmed_at=NOW() WHERE damage_report_id=?',[$status,$member,$id]);wf_query('UPDATE club_inventory_units SET status=? WHERE asset_id=?',[$status==='repaired'?'available':($status==='written_off'?'written_off':'under_repair'),$old['asset']]);
  }elseif($type==='repair'){
   wf_need($owner&&$ctx['role']==='inventory');wf_need($previous==='维修中'&&in_array($next,['已修复','维修失败'],true),'Repair is no longer pending.',409);$result=wf_text(wf_row($input,'维修结果'));$cost=wf_money($input['repairCost']??'');$r['repairCost']=(float)$cost;$r['rows']=[...$old['rows'],['维修结果',$result],['维修价格','¥'.$cost],['完成时间',date('Y-m-d H:i:s')]];

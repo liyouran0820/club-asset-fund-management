@@ -17,7 +17,8 @@ function member_workspace_page(array $user, array $membership, string $page, boo
     $purchaseActions = $leader ? [] : ['purchase-request' => '新建采购申请'];
     $purchaseActions['purchase'] = '实际采购登记';
     if ($inventory) $purchaseActions['receipt'] = '新建入库';
-    $assetActions = $leader || $inventory ? ['damage' => '新建报损'] : [];
+    $assetActions = ['repair-request' => '新建报修'];
+    if ($leader || $inventory) $assetActions['damage'] = '新建报损';
     if ($leader) $assetActions['sale'] = '登记出售';
 
     $navigation = [
@@ -37,7 +38,7 @@ function member_workspace_page(array $user, array $membership, string $page, boo
             ['reimburse' => '新建报销'],
         ],
         'asset-service' => [
-            $leader || $inventory ? '报损及处理' : '报损记录',
+            '报修与报损',
             'M14 6a4 4 0 0 0-5 5l-6 6a2 2 0 0 0 4 4l6-6a4 4 0 0 0 5-5l-3 3-4-4z',
             $assetActions,
         ],
@@ -79,11 +80,11 @@ function member_workspace_page(array $user, array $membership, string $page, boo
   <link rel="stylesheet" href="<?= $asset('css/tabler.min.css') ?>">
   <link rel="stylesheet" href="<?= $asset('css/workspace-flat.css?v=20261208-return-windows') ?>">
   <script defer src="<?= $asset('database-timing.js?v=20261210-shared-1') ?>"></script>
-  <script defer src="<?= $asset('club-i18n.js?v=20261202-loan-scope') ?>"></script>
+  <script defer src="<?= $asset('club-i18n.js?v=20261210-repair-request') ?>"></script>
   <script defer src="<?= $asset('project-ui.js?v=20261123-member-links') ?>"></script>
   <script defer src="<?= $asset('club-auth.js?v=20261202-memberships') ?>"></script>
   <script defer src="<?= $asset('club-docx.js?v=20261119-notifications-18') ?>"></script>
-  <script defer src="<?= $asset('club-forms.js?v=20261210-database-timing-5') ?>"></script>
+  <script defer src="<?= $asset('club-forms.js?v=20261210-repair-availability') ?>"></script>
   <link rel="stylesheet" href="<?= $asset('css/club-discovery.css?v=20261203-member-review') ?>">
   <script defer src="<?= $asset('club-discovery.js?v=20261208-admin-language') ?>"></script>
   <script defer src="<?= $asset('workspace-motion.js?v=20261124-merged') ?>"></script>
