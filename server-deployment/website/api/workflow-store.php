@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__.'/invoice-attachments.php';
+
 final class WorkflowError extends RuntimeException { public function __construct(string $message, public int $httpStatus=422){parent::__construct($message);} }
 function wf_fail(string $message,int $status=422): never {throw new WorkflowError($message,$status);}
 function wf_need(bool $ok,string $message='Permission denied.',int $status=403): void {if(!$ok)wf_fail($message,$status);}
@@ -28,19 +30,6 @@ function wf_planned_return(mixed $value,mixed $start=null): string {
 function wf_id(array $record): string {$id=wf_text($record['id']??'',80);wf_need((bool)preg_match('/\A[A-Z0-9][A-Z0-9-]{1,79}\z/',$id),'Invalid document reference.',422);return $id;}
 function wf_actor(int $userId,string $club): array {$user=wf_one('SELECT user_id,full_name FROM student_user_accounts WHERE user_id=?',[$userId]);$member=club_membership($userId,$club);wf_need($user!==null&&$member!==null,'A current club membership is required.',403);return ['user'=>$user,'membership'=>$member];}
 function wf_context(array $user,string $club): array {$actor=wf_actor((int)$user['user_id'],$club);return ['user'=>$user,'club'=>$club,'club_name'=>wf_query('SELECT club_name FROM student_clubs WHERE club_id=?',[$club])->fetchColumn(),'membership'=>$actor['membership'],'role'=>$actor['membership']['role'],'member_id'=>(int)$actor['membership']['membership_id'],'uid'=>(int)$user['user_id']];}
-function wf_invoice_data_uri(string $bytes): ?string {
- if($bytes==='')return null;
- $mime=(new finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
- if(in_array($mime,['image/png','image/jpeg','image/webp'],true))return 'data:'.$mime.';base64,'.base64_encode($bytes);
- $svgMimes=['image/svg+xml','image/svg','text/plain','text/xml','application/xml'];
- if(in_array($mime,$svgMimes,true)
-  && preg_match('/\A(?:\xEF\xBB\xBF)?\s*(?:<\?xml[^>]*>\s*)?<svg(?=[\s>])/i',$bytes)
-  && stripos($bytes,'</svg>')!==false
-  && !preg_match('/<\s*(?:script|foreignObject|iframe|object|embed)\b|\bon[a-z]+\s*=|(?:javascript|vbscript):|data\s*:\s*text\/html/i',$bytes)){
-  return 'data:image/svg+xml;base64,'.base64_encode($bytes);
- }
- return null;
-}
 function wf_document_from_row(array $row): array {
  $r=json_decode($row['payload'],true,512,JSON_THROW_ON_ERROR);
  $r['_revision']=(int)$row['revision'];$r['_entityId']=(int)$row['entity_id'];$r['_entityKind']=$row['entity_kind'];
@@ -548,7 +537,7 @@ function wf_list(array $ctx,bool $includeInvoices=true,bool $includePurchaseProg
    foreach(wf_query($query.' ORDER BY invoice_id',$values)->fetchAll() as $invoice){
     $invoiceTotal+=(int)round((float)$invoice['amount']*100);
     $invoiceInvalid=$invoiceInvalid||$invoice['attachment']===''||(float)$invoice['amount']<=0;
-    $r['images'][]=wf_invoice_data_uri((string)$invoice['attachment']);
+    $r['images'][]=invoice_attachment_preview((string)$invoice['attachment']);
     $r['invoices'][]=['invoiceId'=>(int)$invoice['invoice_id'],'invoiceNumber'=>$invoice['invoice_number'],'invoicedOn'=>$invoice['invoiced_on'],'amount'=>(float)$invoice['amount']];
    }
    $r['invoiceReady']=$entity&&$r['invoices']&&!$invoiceInvalid&&$invoiceTotal===(int)round((float)$entity['requested_amount']*100);
