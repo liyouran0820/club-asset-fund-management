@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__.'/invoice-attachments.php';
+
 function business_datasets(): array {
     $datasets = [
         'inventory_item_types' => ['inventory_item_types', 'item_type_id', '物品品目'],
@@ -230,21 +232,6 @@ function inventory_options(string $clubId, string $scope, string $kind, string $
     return ['rows'=>array_slice($rows, 0, $limit), 'more'=>count($rows) > $limit];
 }
 
-function invoice_attachment_extension(string $bytes): string {
-    if ($bytes === '') return '';
-    $mime = (new finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
-    if ($mime === 'image/png') return '.png';
-    if ($mime === 'image/jpeg') return '.jpg';
-    if ($mime === 'image/webp') return '.webp';
-    $svgMimes = ['image/svg+xml', 'image/svg', 'text/plain', 'text/xml', 'application/xml'];
-    if (in_array($mime, $svgMimes, true)
-        && preg_match('/\A(?:\xEF\xBB\xBF)?\s*(?:<\?xml[^>]*>\s*)?<svg(?=[\s>])/i', $bytes)
-        && stripos($bytes, '</svg>') !== false) {
-        return '.svg';
-    }
-    return '';
-}
-
 function download_invoice(string $invoiceId, array $scope): never {
     [$joins, $where, $values] = $scope;
     $filter = $where === '' ? '' : ' AND ('.$where.')';
@@ -256,6 +243,7 @@ function download_invoice(string $invoiceId, array $scope): never {
     $ext = invoice_attachment_extension($bytes);
     $safeId = preg_replace('/[^A-Za-z0-9_-]/', '', $invoiceId) ?: 'attachment';
     ob_clean();
+    header(INVOICE_ATTACHMENT_REVISION_HEADER);
     header('Content-Type: application/octet-stream');
     header('Content-Disposition: attachment; filename="invoice-'.$safeId.$ext.'"');
     echo $bytes;

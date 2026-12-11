@@ -22,6 +22,7 @@ try{
   $id=wf_id(['id'=>$_GET['document']??'']);
   $record=wf_list($ctx,true,false,[$id])['records'][0]??null;
   wf_need($record!==null,'The requested document is unavailable.',404);
+  if($record['type']==='reimburse')header(INVOICE_ATTACHMENT_REVISION_HEADER);
   send_api_json(['ok'=>true,'record'=>$record],200);
  }
  wf_need($method==='POST','Method not allowed.',405);
